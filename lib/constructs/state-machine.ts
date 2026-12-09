@@ -334,12 +334,13 @@ export class VideoStateMachine extends Construct {
     // `errorName` must be omitted on success and match the Lambda's pattern on failure, so the
     // whole payload is one JSONata expression (an `undefined` field would raise an error).
     const common =
-      "mode: 'VIDEO_RESULT', batchId: $video.batchId, jobName: $video.jobName, " +
-      "queueUrl: $queueUrl, recheckCount: $recheckCount";
+      '"mode": "VIDEO_RESULT", "batchId": $video.batchId, "jobName": $video.jobName, ' +
+      '"queueUrl": $queueUrl, "recheckCount": $recheckCount';
     const validErrorName = `$exists($match($errorName, ${ERROR_NAME_PATTERN})) ? $errorName : "${UNKNOWN_ERROR_NAME}"`;
+    // Object keys inside JSONata must be quoted strings; bare identifiers are parsed as paths.
     const payload = jsonata(
-      `$failed ? {${common}, outcome: 'FAILED', errorName: ${validErrorName}} : ` +
-        `{${common}, outcome: 'SUCCEEDED'}`,
+      `$failed ? {${common}, "outcome": "FAILED", "errorName": ${validErrorName}} : ` +
+        `{${common}, "outcome": "SUCCEEDED"}`,
     );
     const task = tasks.LambdaInvoke.jsonata(this, "CheckQueueDrained", {
       lambdaFunction: lambdas.checkQueueDrained,

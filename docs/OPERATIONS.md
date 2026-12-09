@@ -95,6 +95,22 @@ npx cdk deploy
 
 Un valor de contexto inválido (por ejemplo, un `notificationEmailSecretName` con caracteres no permitidos) hace fallar `cdk synth` antes de crear recursos y lista todas las reglas incumplidas (`resolveConfig` en `lib/config.ts`). Si el secreto del correo no existe, el despliegue falla en CloudFormation al crear la suscripción (ver 2.4).
 
+#### Validación opcional de la state machine (antes de desplegar)
+
+Step Functions valida las expresiones JSONata solo al crear la state machine, por lo que `cdk synth` y las pruebas de síntesis no detectan, por ejemplo, un `{% {mode: 1} %}` con claves sin comillas (error `UNSUPPORTED_JSONATA_EXPRESSION`) y el despliegue haría rollback. Dos controles lo cubren:
+
+- `test/state-machine.test.ts` (parte de `vitest run`, sin credenciales) falla si alguna expresión `{% ... %}` de la definición contiene un literal de objeto con claves sin comillas.
+- Comprobación manual contra la API `ValidateStateMachineDefinition` (necesita credenciales de AWS; no crea recursos ni se ejecuta en la CI):
+
+  ```sh
+  npx cdk synth -q
+  AWS_PROFILE=<PERFIL_LOCAL> npx tsx scripts/validate-state-machine.ts
+  ```
+
+  El script sustituye los tokens de CloudFormation por un ARN ficticio, llama a `aws stepfunctions validate-state-machine-definition --type STANDARD --region us-east-1` y termina con código 1 si hay diagnósticos `ERROR`. Un resultado correcto imprime `Resultado: OK`. Acepta opcionalmente la ruta de otra plantilla como argumento.
+
+Si un despliegue falla y el stack queda en `ROLLBACK_COMPLETE`, hay que eliminarlo (`npx cdk destroy`) antes de volver a desplegar. Los log groups que Lambda crea automáticamente para `BucketNotificationsHandler` no pertenecen al stack y sobreviven al rollback.
+
 ### 2.4 Secreto con el correo de notificación (antes del primer despliegue)
 
 El stack **no crea** el secreto: lo referencia por nombre con una referencia dinámica (`{{resolve:secretsmanager:<NOMBRE>:SecretString:<CLAVE>::}}`, por defecto `{{resolve:secretsmanager:video-summarizer/notification-email:SecretString:email::}}`) en el `Endpoint` de la suscripción SNS. El secreto es JSON clave-valor y la referencia extrae el valor de una clave (`json-key`). Así el valor nunca pasa por el código, GitHub ni la plantilla sintetizada. CloudFormation admite estas referencias en todas las propiedades de recursos (excepto en recursos personalizados), y `Endpoint` de `AWS::SNS::Subscription` no forma parte del identificador primario del recurso (`Ref` devuelve el ARN de la suscripción).

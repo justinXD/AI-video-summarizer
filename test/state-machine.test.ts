@@ -73,6 +73,47 @@ function renderDefinition(template: Template): { asl: Asl; text: string } {
   return { asl: JSON.parse(text) as Asl, text };
 }
 
+/** Collects every `{% ... %}` string found anywhere in the ASL, with its JSON path. */
+function collectJsonataExpressions(node: unknown, path = ""): { path: string; expr: string }[] {
+  if (typeof node === "string") {
+    return /^\{%[\s\S]*%\}$/.test(node.trim()) ? [{ path, expr: node.trim().slice(2, -2) }] : [];
+  }
+  if (Array.isArray(node)) {
+    return node.flatMap((item, index) => collectJsonataExpressions(item, `${path}/${index}`));
+  }
+  if (node !== null && typeof node === "object") {
+    return Object.entries(node).flatMap(([key, value]) =>
+      collectJsonataExpressions(value, `${path}/${key}`),
+    );
+  }
+  return [];
+}
+
+/** Removes string literals so their contents are not mistaken for code. */
+const stripStringLiterals = (expr: string): string =>
+  expr.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+
+/** An object literal key not wrapped in quotes, e.g. `{mode: 1}` or `, jobName: $x`. */
+const UNQUOTED_OBJECT_KEY = /[{,]\s*[A-Za-z_]\w*\s*:/;
+
+describe("JSONata de la definición", () => {
+  it("no contiene literales de objeto con claves sin comillas (Step Functions los rechaza)", () => {
+    const { asl } = renderDefinition(build());
+    const expressions = collectJsonataExpressions(asl);
+    expect(expressions.length).toBeGreaterThan(10);
+    const offenders = expressions
+      .filter(({ expr }) => UNQUOTED_OBJECT_KEY.test(stripStringLiterals(expr)))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("el detector reconoce claves sin comillas y acepta claves entre comillas", () => {
+    expect(UNQUOTED_OBJECT_KEY.test(stripStringLiterals("{mode: 'X', a: 1}"))).toBe(true);
+    expect(UNQUOTED_OBJECT_KEY.test(stripStringLiterals('{"mode": "X", "a": "b: c"}'))).toBe(false);
+    expect(UNQUOTED_OBJECT_KEY.test(stripStringLiterals("$a ? $b : $c"))).toBe(false);
+  });
+});
+
 describe("VideoStateMachine", () => {
   let template: Template;
   let asl: Asl;
