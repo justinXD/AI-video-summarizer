@@ -97,13 +97,15 @@ Un valor de contexto inválido (por ejemplo, un `notificationEmailSecretName` co
 
 ### 2.4 Secreto con el correo de notificación (antes del primer despliegue)
 
-El stack **no crea** el secreto: lo referencia por nombre con una referencia dinámica (`{{resolve:secretsmanager:<NOMBRE>:SecretString:::}}`) en el `Endpoint` de la suscripción SNS. Así el valor nunca pasa por el código, GitHub ni la plantilla sintetizada. CloudFormation admite estas referencias en todas las propiedades de recursos (excepto en recursos personalizados), y `Endpoint` de `AWS::SNS::Subscription` no forma parte del identificador primario del recurso (`Ref` devuelve el ARN de la suscripción).
+El stack **no crea** el secreto: lo referencia por nombre con una referencia dinámica (`{{resolve:secretsmanager:<NOMBRE>:SecretString:<CLAVE>::}}`, por defecto `{{resolve:secretsmanager:video-summarizer/notification-email:SecretString:email::}}`) en el `Endpoint` de la suscripción SNS. El secreto es JSON clave-valor y la referencia extrae el valor de una clave (`json-key`). Así el valor nunca pasa por el código, GitHub ni la plantilla sintetizada. CloudFormation admite estas referencias en todas las propiedades de recursos (excepto en recursos personalizados), y `Endpoint` de `AWS::SNS::Subscription` no forma parte del identificador primario del recurso (`Ref` devuelve el ARN de la suscripción).
 
 Pasos (región `us-east-1`, la misma cuenta del stack):
 
-1. En la consola de AWS Secrets Manager: **Almacenar un nuevo secreto** → tipo **Otro tipo de secreto** → pestaña **Texto sin formato** → pegar solo la dirección de correo (sin comillas ni JSON) → nombre `video-summarizer/notification-email`.
-   Alternativa por CLI: `aws secretsmanager create-secret --name video-summarizer/notification-email --secret-string 'CORREO' --region us-east-1`. Esto deja el correo en el historial de la shell; la consola es preferible.
-2. Si se usa otro nombre, definirlo en `cdk.json` (`context.notificationEmailSecretName`) o con `-c notificationEmailSecretName=<NOMBRE>`. El nombre admite `A-Za-z0-9/_+=.@-` (1 a 512 caracteres) y debe ser el nombre, no el ARN.
+1. En la consola de AWS Secrets Manager (región `us-east-1`): **Almacenar un nuevo secreto** → tipo **Otro tipo de secreto** → pestaña **Clave-valor** → clave `email`, valor tu correo → clave de cifrado `aws/secretsmanager` → nombre `video-summarizer/notification-email`.
+   - La pestaña **Texto no cifrado** (texto sin formato) **no se usa**: la clave JSON es obligatoria porque la referencia dinámica siempre extrae un campo (`:SecretString:email`). Un secreto de texto plano haría fallar el despliegue.
+   - La clave de cifrado por defecto `aws/secretsmanager` es suficiente: la referencia la resuelve el rol de ejecución de CloudFormation. Si usas una CMK propia, ese rol necesita además `kms:Decrypt` sobre la clave.
+   - Equivalente por CLI: `aws secretsmanager create-secret --name video-summarizer/notification-email --secret-string '{"email":"CORREO"}' --region us-east-1`. Esto deja el correo en el historial de la shell; la consola es preferible.
+2. Si usas otro nombre o clave JSON, defínelos en `cdk.json` (`context.notificationEmailSecretName`, `context.notificationEmailSecretKey`) o con `-c notificationEmailSecretName=<NOMBRE> -c notificationEmailSecretKey=<CLAVE>`. El nombre admite `A-Za-z0-9/_+=.@-` (1 a 512 caracteres) y debe ser el nombre, no el ARN. La clave admite `A-Za-z0-9_.-` (1 a 64 caracteres); no admite `:` porque rompe la sintaxis de la referencia.
 3. Desplegar.
 
 Requisitos de permisos: quien resuelve la referencia es el **rol de ejecución de CloudFormation** (`cdk-<qualifier>-cfn-exec-role-...`), al que el rol OIDC de GitHub pasa el control a través de los roles de bootstrap de CDK. El bootstrap estándar le concede `AdministratorAccess`, que incluye `secretsmanager:GetSecretValue`. Si el bootstrap se hizo con `--cloudformation-execution-policies` restringido, ese rol debe poder ejecutar `secretsmanager:GetSecretValue` sobre el ARN del secreto (y `kms:Decrypt` si el secreto usa una CMK propia en lugar de `aws/secretsmanager`). No se concede acceso a Secrets Manager a ninguna Lambda ni al rol OIDC: ninguno lo necesita.
@@ -120,7 +122,8 @@ Se leen del contexto de CDK (`-c clave=valor` o `cdk.json`) en `bin/app.ts` y se
 
 | Clave de contexto | Propósito |
 | --- | --- |
-| `notificationEmailSecretName` | Nombre del secreto de Secrets Manager (texto plano) con el correo del topic SNS. Opcional; por defecto `video-summarizer/notification-email`. El secreto debe existir antes del primer despliegue (sección 2.4). |
+| `notificationEmailSecretName` | Nombre del secreto de Secrets Manager (JSON clave-valor) con el correo del topic SNS. Opcional; por defecto `video-summarizer/notification-email`. El secreto debe existir antes del primer despliegue (sección 2.4). |
+| `notificationEmailSecretKey` | Clave JSON del secreto cuyo valor es el correo. Opcional; por defecto `email`. Patrón `^[A-Za-z0-9_.-]{1,64}$` (sin `:`). |
 | `mapModelId` | Perfil de inferencia `us.` de la fase map. |
 | `reduceModelId` | Perfil de inferencia `us.` de la fase reduce y de la ruta de una sola pasada. |
 | `quietPeriodSeconds` | Segundos sin actividad antes de poder cerrar un lote. |
@@ -149,13 +152,13 @@ Los valores por defecto están en `CONFIG_DEFAULTS` de `lib/config.ts`; consulta
 
 El `Endpoint` de la suscripción requiere reemplazo al cambiar, y CloudFormation solo vuelve a resolver la referencia cuando la plantilla cambia. Por eso se rota con un secreto nuevo:
 
-1. Crear en la consola un secreto nuevo (texto plano) con el correo nuevo, por ejemplo `video-summarizer/notification-email-2`.
-2. Cambiar `notificationEmailSecretName` a ese nombre (`context` de `cdk.json`, o `-c`) y desplegar. Al cambiar la referencia, CloudFormation crea la suscripción nueva y elimina la anterior.
+1. Crear en la consola un secreto nuevo (Clave-valor, clave `email`) con el correo nuevo, por ejemplo `video-summarizer/notification-email-2`.
+2. Cambiar `notificationEmailSecretName` a ese nombre y/o `notificationEmailSecretKey` a la nueva clave (`context` de `cdk.json`, o `-c`) y desplegar. Basta con que cambie uno de los dos para que la referencia sea distinta. Al cambiar la referencia, CloudFormation crea la suscripción nueva y elimina la anterior.
 3. Confirmar la suscripción nueva desde el correo recibido.
 4. Verificar con `aws sns list-subscriptions-by-topic --topic-arn <TOPIC_ARN>` que la suscripción anterior ya no existe. Si quedara alguna, borrarla con `aws sns unsubscribe --subscription-arn <ARN>`.
 5. Eliminar el secreto antiguo (con periodo de recuperación) cuando ya no se use.
 
-Si solo se edita el valor del secreto actual, la suscripción vieja sigue activa hasta que se fuerce un cambio en el recurso.
+Si solo se edita el valor del secreto actual (mismo nombre y misma clave), la suscripción vieja sigue activa hasta que se fuerce un cambio en el recurso.
 
 Para comprobarlo:
 

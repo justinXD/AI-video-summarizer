@@ -43,6 +43,7 @@ function build(): Template {
   const { topic } = new Notifications(stack, "Notif", {
     encryptionKey: key,
     notificationEmailSecretName: "video-summarizer/notification-email",
+    notificationEmailSecretKey: "email",
     workDlq: queues.workDlq,
     validatorDlq: queues.validatorDlq,
   });

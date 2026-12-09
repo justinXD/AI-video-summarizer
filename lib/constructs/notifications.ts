@@ -18,10 +18,12 @@ export interface NotificationsProps {
   /** CMK used to encrypt the topic. */
   readonly encryptionKey: kms.IKey;
   /**
-   * Name (not ARN) of the Secrets Manager plaintext secret holding the recipient address.
-   * It is imported by name: the stack neither creates it nor ever sees its value.
+   * Name (not ARN) of the Secrets Manager key-value (JSON) secret holding the recipient address.
+   * It is referenced by name: the stack neither creates it nor ever sees its value.
    */
   readonly notificationEmailSecretName: string;
+  /** JSON key inside the secret whose value is the address (e.g. `email`). No ':' allowed. */
+  readonly notificationEmailSecretKey: string;
   /** DLQ receiving undeliverable Pipe messages and failed executions. */
   readonly workDlq: sqs.IQueue;
   /** DLQ receiving failed async invocations and failed Scheduler deliveries. */
@@ -37,7 +39,7 @@ export interface NotificationsProps {
  * the key policy statement for `cloudwatch.amazonaws.com` added here.
  *
  * The email subscription's `Endpoint` is a CloudFormation dynamic reference
- * (`{{resolve:secretsmanager:NAME:SecretString:::}}`), so the synthesized
+ * (`{{resolve:secretsmanager:NAME:SecretString:KEY::}}`, `KEY` = JSON key), so the synthesized
  * template never contains the address. Operational consequences:
  * - The secret must exist before the first deploy, or CloudFormation fails.
  * - CloudFormation resolves the reference only when it creates or updates the
@@ -72,7 +74,9 @@ export class Notifications extends Construct {
     new sns.CfnSubscription(this, "EmailSubscription", {
       topicArn: this.topic.topicArn,
       protocol: sns.SubscriptionProtocol.EMAIL,
-      endpoint: SecretValue.secretsManager(props.notificationEmailSecretName).unsafeUnwrap(),
+      endpoint: SecretValue.secretsManager(props.notificationEmailSecretName, {
+        jsonField: props.notificationEmailSecretKey,
+      }).unsafeUnwrap(),
     });
 
     props.encryptionKey.grant(

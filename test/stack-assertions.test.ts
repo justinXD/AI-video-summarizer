@@ -277,8 +277,11 @@ describe("notification email (secret by reference)", () => {
   it("the subscription endpoint is a Secrets Manager dynamic reference and no email appears", () => {
     template.hasResourceProperties("AWS::SNS::Subscription", {
       Protocol: "email",
-      Endpoint: `{{resolve:secretsmanager:${CONFIG_DEFAULTS.notificationEmailSecretName}:SecretString:::}}`,
+      Endpoint: `{{resolve:secretsmanager:${CONFIG_DEFAULTS.notificationEmailSecretName}:SecretString:${CONFIG_DEFAULTS.notificationEmailSecretKey}::}}`,
     });
+    expect(CONFIG_DEFAULTS.notificationEmailSecretKey).toBe("email");
+    // The only '@' in the whole template is a CDK handler description ("@aws-cdk/aws-s3").
+    expect(JSON.stringify(template.findResources("AWS::SNS::Subscription"))).not.toContain("@");
     expect(JSON.stringify(template.toJSON())).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 

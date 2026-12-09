@@ -30,14 +30,14 @@ npx cdk synth           # sintetizar (no requiere el correo)
 npm run lint:cfn        # cfn-lint sobre cdk.out
 ```
 
-Todos los parámetros tienen valor por defecto. El correo de notificación no es un parámetro: se guarda a mano en un secreto de AWS Secrets Manager (`video-summarizer/notification-email` por defecto) y la plantilla solo contiene una referencia dinámica a él. Los parámetros y sus valores por defecto están en `lib/config.ts` y en [docs/OPERATIONS.md](docs/OPERATIONS.md). El synth aplica cdk-nag y falla si hay hallazgos sin suprimir.
+Todos los parámetros tienen valor por defecto. El correo de notificación no es un parámetro: se guarda a mano en un secreto de AWS Secrets Manager (`video-summarizer/notification-email` por defecto, formato Clave-valor con la clave `email`) y la plantilla solo contiene una referencia dinámica a esa clave. Los parámetros y sus valores por defecto están en `lib/config.ts` y en [docs/OPERATIONS.md](docs/OPERATIONS.md). El synth aplica cdk-nag y falla si hay hallazgos sin suprimir.
 
 ## Despliegue
 
 El despliegue se hace con GitHub Actions (`.github/workflows/deploy.yml`), en push a `main` o manualmente. El workflow asume un rol por OIDC, sin credenciales de larga duración, y ejecuta lint, tipos y pruebas antes de `cdk deploy`. Requiere:
 
 - Variable de repositorio `AWS_DEPLOY_ROLE_ARN`: ARN del rol creado por `bootstrap/github-oidc-stack.ts`.
-- Secreto de AWS Secrets Manager `video-summarizer/notification-email` (texto plano con el correo), creado a mano antes del primer despliegue; no pasa por GitHub. Ver [docs/OPERATIONS.md](docs/OPERATIONS.md).
+- Secreto de AWS Secrets Manager `video-summarizer/notification-email` (modo **Clave-valor**: clave `email`, valor tu correo; no usar la pestaña de texto no cifrado), creado a mano en `us-east-1` antes del primer despliegue; no pasa por GitHub. Ver [docs/OPERATIONS.md](docs/OPERATIONS.md).
 - GitHub Environment `deploy`.
 
 El rol OIDC se crea una sola vez con un administrador; ver [docs/OPERATIONS.md](docs/OPERATIONS.md). Los pull requests se validan con `.github/workflows/ci.yml`, que no usa credenciales de AWS. Tras el primer despliegue hay que confirmar la suscripción SNS desde el correo recibido.

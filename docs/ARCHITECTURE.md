@@ -87,7 +87,7 @@ graph TD
 | Estado de lote | `lib/constructs/batch-state-table.ts`, `src/shared/batch-state-repository.ts` | Tabla DynamoDB on-demand con TTL en `expiresAt`. Fuente de verdad de lo pendiente. |
 | Scheduler | `lib/constructs/batch-close-scheduling.ts`, `src/shared/batch-close-scheduler.ts` | Grupo de schedules `video-summarizer-batch-close` y rol que invoca `CheckQueueDrained`. |
 | Notificaciones | `lib/constructs/notifications.ts` | Topic SNS con suscripción de correo y tres alarmas: `workDlq`, `validatorDlq` y `BatchCheckExhausted`. |
-| Configuración | `lib/config.ts` | Valida el contexto de CDK (modelo, período de reposo, regiones de Bedrock, idioma, nombre del secreto del correo). |
+| Configuración | `lib/config.ts` | Valida el contexto de CDK (modelo, período de reposo, regiones de Bedrock, idioma, nombre y clave JSON del secreto del correo). |
 | IAM de Bedrock | `lib/bedrock-policy.ts` | Sentencias para el perfil `us.` y los modelos base de cada región de destino. |
 
 Las Lambdas se crean en `lib/constructs/lambdas.ts` (timeouts: `ValidateAndEnqueue` 60 s, `SummarizeTranscript` 900 s, `CheckQueueDrained` 60 s). `lib/video-summarizer-stack.ts` compone todo y documenta cómo se evitan los ciclos de dependencia (ARN de `CheckQueueDrained` construido por nombre fijo, notificación S3 en recurso aparte, CMK sin referencias a consumidores).
@@ -359,7 +359,7 @@ Nombres derivados (`src/shared/naming.ts`): `jobName = sum-<sha256(bucket/key/et
 - Cifrado en reposo con una CMK (S3, SQS, DynamoDB, SNS) y TLS obligatorio (`enforceSSL`).
 - Mínimo privilegio por Lambda y por rol de state machine, Pipe y Scheduler. Sin `Resource: *` salvo lo que el servicio exige. `iam:PassRole` limitado al rol del Scheduler con `iam:PassedToService`.
 - Los logs son estructurados y solo incluyen identificadores hash (`batchId`, `jobName`), conteos y nombres de error. No se registran nombres de archivo, transcripciones ni resúmenes. El state machine no guarda datos de ejecución en logs.
-- El correo de notificación vive solo en un secreto de Secrets Manager creado a mano (`notificationEmailSecretName`, por defecto `video-summarizer/notification-email`). El `Endpoint` de la suscripción SNS es una referencia dinámica (`{{resolve:secretsmanager:...}}`) que resuelve el rol de ejecución de CloudFormation al desplegar; la plantilla, GitHub y el repositorio nunca contienen la dirección. Ninguna Lambda accede a Secrets Manager.
+- El correo de notificación vive solo en un secreto de Secrets Manager creado a mano en modo Clave-valor (`notificationEmailSecretName`, por defecto `video-summarizer/notification-email`; clave JSON `notificationEmailSecretKey`, por defecto `email`). El `Endpoint` de la suscripción SNS es una referencia dinámica con json-key (`{{resolve:secretsmanager:video-summarizer/notification-email:SecretString:email::}}`) que resuelve el rol de ejecución de CloudFormation al desplegar; la plantilla, GitHub y el repositorio nunca contienen la dirección. Ninguna Lambda accede a Secrets Manager.
 - Validación de entrada en cada frontera: evento S3 (clave con lista blanca, tamaño, firma), mensaje de trabajo (`validateVideoWorkMessage`, `transcriptKey` debe coincidir con `jobName`) y entrada de `CheckQueueDrained` (`check-input.ts`).
 
 ## 9. Estructura del repositorio

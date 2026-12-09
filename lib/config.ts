@@ -25,6 +25,8 @@ const MAX_ALLOWED_RECHECKS = 6;
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.:_-]{2,199}$/;
 const REGION_PATTERN = /^us-[a-z]+-[0-9]$/;
 const SECRET_NAME_PATTERN = /^[A-Za-z0-9/_+=.@-]{1,512}$/;
+/** Sin ':' porque rompería la sintaxis de la referencia dinámica `{{resolve:secretsmanager:...}}`. */
+const SECRET_JSON_KEY_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
 
 /** Configuración validada del despliegue. */
 export interface VideoSummarizerConfig {
@@ -52,10 +54,12 @@ export interface VideoSummarizerConfig {
     readonly deadlineSafetyMs: number;
   };
   /**
-   * Nombre del secreto de Secrets Manager (texto plano) que contiene el correo de notificación.
+   * Nombre del secreto de Secrets Manager (JSON clave-valor) que contiene el correo de notificación.
    * El stack no crea el secreto ni lee su valor: solo emite una referencia dinámica.
    */
   readonly notificationEmailSecretName: string;
+  /** Clave JSON del secreto cuyo valor es el correo (por defecto `email`). */
+  readonly notificationEmailSecretKey: string;
 }
 
 /** Valores por defecto de la configuración. */
@@ -70,6 +74,7 @@ export const CONFIG_DEFAULTS = {
   singlePassMaxTokens: 6_000,
   deadlineSafetyMs: 60_000,
   notificationEmailSecretName: "video-summarizer/notification-email",
+  notificationEmailSecretKey: "email",
 } as const;
 
 /** Entrada sin tipar, tal como la entrega el contexto de CDK. */
@@ -87,6 +92,7 @@ export const CONFIG_CONTEXT_KEYS = [
   "singlePassMaxTokens",
   "deadlineSafetyMs",
   "notificationEmailSecretName",
+  "notificationEmailSecretKey",
 ] as const;
 
 /**
@@ -175,6 +181,10 @@ export function resolveConfig(raw: RawConfig): VideoSummarizerConfig {
     () => parseSecretName(raw.notificationEmailSecretName),
     CONFIG_DEFAULTS.notificationEmailSecretName,
   );
+  const notificationEmailSecretKey = collect(
+    () => parseSecretJsonKey(raw.notificationEmailSecretKey),
+    CONFIG_DEFAULTS.notificationEmailSecretKey,
+  );
 
   if (issues.length > 0) {
     throw new ConfigValidationError(issues);
@@ -189,6 +199,7 @@ export function resolveConfig(raw: RawConfig): VideoSummarizerConfig {
     transcribe: Object.freeze({ languageCode }),
     summarizer: Object.freeze({ mapConcurrency, singlePassMaxTokens, deadlineSafetyMs }),
     notificationEmailSecretName,
+    notificationEmailSecretKey,
   });
 }
 
@@ -265,6 +276,19 @@ function parseSecretName(value: unknown): string {
   if (typeof value !== "string" || !SECRET_NAME_PATTERN.test(value.trim())) {
     throw new Error(
       "notificationEmailSecretName must be a Secrets Manager secret name (1-512 chars of A-Za-z0-9/_+=.@-)",
+    );
+  }
+  return value.trim();
+}
+
+/** Valida la clave JSON del secreto que contiene el correo. */
+function parseSecretJsonKey(value: unknown): string {
+  if (value === undefined || value === null || value === "") {
+    return CONFIG_DEFAULTS.notificationEmailSecretKey;
+  }
+  if (typeof value !== "string" || !SECRET_JSON_KEY_PATTERN.test(value.trim())) {
+    throw new Error(
+      "notificationEmailSecretKey must be a JSON key (1-64 chars of A-Za-z0-9_.-, no ':')",
     );
   }
   return value.trim();

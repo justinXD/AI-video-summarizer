@@ -18,6 +18,18 @@ describe("resolveConfig", () => {
       deadlineSafetyMs: 60000,
     });
     expect(config.notificationEmailSecretName).toBe("video-summarizer/notification-email");
+    expect(config.notificationEmailSecretKey).toBe("email");
+  });
+
+  it("accepts a custom notification secret key and rejects invalid ones", () => {
+    expect(resolveConfig({ notificationEmailSecretKey: " mail.addr-1_x " })).toMatchObject({
+      notificationEmailSecretKey: "mail.addr-1_x",
+    });
+    for (const invalid of ["a:b", "has space", "k}}", "a".repeat(65), 5]) {
+      expect(() => resolveConfig({ notificationEmailSecretKey: invalid })).toThrow(
+        ConfigValidationError,
+      );
+    }
   });
 
   it("accepts a custom notification secret name and rejects invalid ones", () => {

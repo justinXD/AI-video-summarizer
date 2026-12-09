@@ -7,6 +7,7 @@ import { Notifications } from "../lib/constructs/notifications.js";
 import { WorkQueues } from "../lib/constructs/work-queues.js";
 
 const SECRET_NAME = "video-summarizer/notification-email";
+const SECRET_KEY = "email";
 
 function build(): Template {
   const stack = new cdk.Stack(new cdk.App(), "Test");
@@ -16,6 +17,7 @@ function build(): Template {
   new Notifications(stack, "Notif", {
     encryptionKey: key,
     notificationEmailSecretName: SECRET_NAME,
+    notificationEmailSecretKey: SECRET_KEY,
     workDlq: queues.workDlq,
     validatorDlq: queues.validatorDlq,
   });
@@ -63,7 +65,7 @@ describe("messaging constructs", () => {
     template.hasResourceProperties("AWS::SNS::Topic", { KmsMasterKeyId: Match.anyValue() });
     template.hasResourceProperties("AWS::SNS::Subscription", {
       Protocol: "email",
-      Endpoint: `{{resolve:secretsmanager:${SECRET_NAME}:SecretString:::}}`,
+      Endpoint: `{{resolve:secretsmanager:${SECRET_NAME}:SecretString:${SECRET_KEY}::}}`,
     });
     expect(JSON.stringify(template.findResources("AWS::SNS::TopicPolicy"))).toContain(
       "aws:SecureTransport",

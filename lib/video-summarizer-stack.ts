@@ -75,6 +75,7 @@ export class VideoSummarizerStack extends Stack {
     const notifications = new Notifications(this, "Notifications", {
       encryptionKey: key,
       notificationEmailSecretName: config.notificationEmailSecretName,
+      notificationEmailSecretKey: config.notificationEmailSecretKey,
       workDlq: queues.workDlq,
       validatorDlq: queues.validatorDlq,
     });
