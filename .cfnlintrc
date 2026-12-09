@@ -1,0 +1,6 @@
+# cfn-lint se ejecuta sobre las plantillas sintetizadas con `npm run lint:cfn`.
+regions:
+  - us-east-1
+ignore_checks:
+  # CDK agrega DependsOn redundantes en roles/policies; es ruido del generador, no un defecto.
+  - W3005

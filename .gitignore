@@ -1,0 +1,85 @@
+# Dependencias
+node_modules/
+.pnpm-store/
+.yarn/cache/
+.yarn/install-state.gz
+
+# Salida de compilación y CDK
+dist/
+build/
+out/
+cdk.out/
+cdk.context.json
+*.tsbuildinfo
+*.js.map
+.cdk.staging/
+
+# Secretos y credenciales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+credentials
+credentials.json
+.aws/
+.aws-sam/
+secrets/
+*.secret
+*.secrets
+
+# Datos de evaluación (transcripciones y resúmenes reales)
+evaluation/
+*.mp4
+*.mov
+*.mkv
+*.m4a
+*.mp3
+*.wav
+
+# Pruebas y cobertura
+coverage/
+.nyc_output/
+.vitest/
+test-results/
+
+# Entornos virtuales de Python (cfn-lint)
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Caché de herramientas
+.eslintcache
+.prettiercache
+.cache/
+.tmp/
+tmp/
+.npm/
+.turbo/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE y editores (la configuración compartida de Kiro/VS Code se conserva salvo lo local)
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+.kiro/settings/

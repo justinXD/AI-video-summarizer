@@ -1,0 +1,9 @@
+node_modules/
+cdk.out/
+dist/
+coverage/
+evaluation/
+package-lock.json
+.kiro/
+README.md
+docs/

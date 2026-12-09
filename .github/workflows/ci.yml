@@ -1,0 +1,59 @@
+name: CI
+
+# Validación de pull requests. No usa credenciales de AWS ni secretos:
+# cdk synth no necesita acceso a la cuenta (la región y la cuenta no se resuelven por lookup).
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      # cdk-nag (AwsSolutionsChecks) se aplica dentro de la app, por lo que el synth falla si hay hallazgos sin suprimir.
+      - name: CDK synth (incluye cdk-nag)
+        run: npx cdk synth --quiet
+
+      - name: Install cfn-lint
+        run: python -m pip install --no-cache-dir "cfn-lint==1.61.0"
+
+      - name: cfn-lint
+        run: npm run lint:cfn

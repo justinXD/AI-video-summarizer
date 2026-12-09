@@ -1,0 +1,61 @@
+name: Deploy
+
+# Despliegue en push a main (o manual). Asume el rol de despliegue por OIDC, sin credenciales
+# de larga duración. Requiere en el repositorio:
+#   - variable  AWS_DEPLOY_ROLE_ARN : ARN del rol creado por bootstrap/github-oidc-stack.ts
+#   - secreto en AWS Secrets Manager (video-summarizer/notification-email) con el correo; debe existir
+#     antes del despliegue y no pasa por GitHub (ver docs/OPERATIONS.md)
+#   - GitHub Environment "deploy"   : debe coincidir con githubEnvironment del trust del rol
+#                                     (sub = repo:<owner>/<repo>:environment:deploy)
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+# Un solo despliegue a la vez; los siguientes esperan en lugar de cancelar uno en curso.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: deploy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: CDK deploy
+        run: npx cdk deploy --require-approval never
