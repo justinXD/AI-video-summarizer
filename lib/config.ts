@@ -22,6 +22,8 @@ const US_PROFILE_PREFIX = "us.";
 const GLOBAL_PROFILE_PREFIX = "global.";
 const LAMBDA_MAX_TIMEOUT_MS = 900_000;
 const MAX_ALLOWED_RECHECKS = 6;
+const MIN_OUTPUT_TOKENS = 1_000;
+const MAX_OUTPUT_TOKENS = 60_000;
 const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.:_-]{2,199}$/;
 const REGION_PATTERN = /^us-[a-z]+-[0-9]$/;
 const SECRET_NAME_PATTERN = /^[A-Za-z0-9/_+=.@-]{1,512}$/;
@@ -52,6 +54,10 @@ export interface VideoSummarizerConfig {
     readonly singlePassMaxTokens: number;
     /** Margen mínimo de plazo de la Lambda para iniciar una llamada a Bedrock. */
     readonly deadlineSafetyMs: number;
+    /** Tope de tokens de salida por llamada de la fase map (notas por fragmento). */
+    readonly mapMaxOutputTokens: number;
+    /** Tope de tokens de salida de la llamada final (reduce o una sola pasada). */
+    readonly reduceMaxOutputTokens: number;
   };
   /**
    * Nombre del secreto de Secrets Manager (JSON clave-valor) que contiene el correo de notificación.
@@ -73,6 +79,8 @@ export const CONFIG_DEFAULTS = {
   mapConcurrency: 3,
   singlePassMaxTokens: 6_000,
   deadlineSafetyMs: 60_000,
+  mapMaxOutputTokens: 4_000,
+  reduceMaxOutputTokens: 16_000,
   notificationEmailSecretName: "video-summarizer/notification-email",
   notificationEmailSecretKey: "email",
 } as const;
@@ -91,6 +99,8 @@ export const CONFIG_CONTEXT_KEYS = [
   "mapConcurrency",
   "singlePassMaxTokens",
   "deadlineSafetyMs",
+  "mapMaxOutputTokens",
+  "reduceMaxOutputTokens",
   "notificationEmailSecretName",
   "notificationEmailSecretKey",
 ] as const;
@@ -177,6 +187,28 @@ export function resolveConfig(raw: RawConfig): VideoSummarizerConfig {
       ),
     CONFIG_DEFAULTS.deadlineSafetyMs,
   );
+  const mapMaxOutputTokens = collect(
+    () =>
+      parseInteger(
+        "mapMaxOutputTokens",
+        raw.mapMaxOutputTokens,
+        CONFIG_DEFAULTS.mapMaxOutputTokens,
+        MIN_OUTPUT_TOKENS,
+        MAX_OUTPUT_TOKENS,
+      ),
+    CONFIG_DEFAULTS.mapMaxOutputTokens,
+  );
+  const reduceMaxOutputTokens = collect(
+    () =>
+      parseInteger(
+        "reduceMaxOutputTokens",
+        raw.reduceMaxOutputTokens,
+        CONFIG_DEFAULTS.reduceMaxOutputTokens,
+        MIN_OUTPUT_TOKENS,
+        MAX_OUTPUT_TOKENS,
+      ),
+    CONFIG_DEFAULTS.reduceMaxOutputTokens,
+  );
   const notificationEmailSecretName = collect(
     () => parseSecretName(raw.notificationEmailSecretName),
     CONFIG_DEFAULTS.notificationEmailSecretName,
@@ -197,7 +229,13 @@ export function resolveConfig(raw: RawConfig): VideoSummarizerConfig {
     maxRechecks,
     bedrock: Object.freeze({ destinationRegions }),
     transcribe: Object.freeze({ languageCode }),
-    summarizer: Object.freeze({ mapConcurrency, singlePassMaxTokens, deadlineSafetyMs }),
+    summarizer: Object.freeze({
+      mapConcurrency,
+      singlePassMaxTokens,
+      deadlineSafetyMs,
+      mapMaxOutputTokens,
+      reduceMaxOutputTokens,
+    }),
     notificationEmailSecretName,
     notificationEmailSecretKey,
   });

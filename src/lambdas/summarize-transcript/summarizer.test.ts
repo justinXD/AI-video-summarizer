@@ -4,6 +4,7 @@ import type { TranscriptChunk } from "./chunker.ts";
 import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client.ts";
 import {
   createDeadline,
+  SUMMARIZER_DEFAULTS,
   summarize,
   summarizeSegments,
   type Deadline,
@@ -201,6 +202,21 @@ describe("propagación de errores", () => {
     ).rejects.toBeInstanceOf(ModelResponseError);
   });
 
+  it("rechaza notas truncadas de la fase map sin llamar a reduce ni exponer contenido", async () => {
+    const llm = new FakeLlm((request) =>
+      Promise.resolve(
+        isMap(request) ? response("NOTAS-SECRETAS", "max_tokens") : response(FINAL_MARKDOWN),
+      ),
+    );
+    const chunks = [0, 1].map((index) => makeChunk(index, `t${index}`, 600));
+
+    const error = await summarize(chunks, config, llm, plentyOfTime).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ModelResponseError);
+    expect((error as Error).message).not.toContain("NOTAS-SECRETAS");
+    expect(llm.requests.some(isReduce)).toBe(false);
+  });
+
   it("lanza RangeError si no hay fragmentos", async () => {
     await expect(summarize([], config, new FakeLlm(), plentyOfTime)).rejects.toBeInstanceOf(
       RangeError,
@@ -315,5 +331,41 @@ describe("prompts en español", () => {
     expect(reduceSystem).toContain("## Resumen ejecutivo");
     expect(reduceSystem).toContain("## Preguntas y respuestas");
     expect(mapReduce.requests[0]!.userPrompt).toContain("Parte 1 de 2");
+  });
+});
+
+describe("topes de salida y objetivo de longitud", () => {
+  it("usa por defecto 4000 tokens de salida en map y 16000 en reduce", async () => {
+    const llm = new FakeLlm();
+    const chunks = [0, 1].map((index) => makeChunk(index, `t${index}`, 600));
+    const defaults = {
+      ...config,
+      mapMaxOutputTokens: SUMMARIZER_DEFAULTS.mapMaxOutputTokens,
+      reduceMaxOutputTokens: SUMMARIZER_DEFAULTS.reduceMaxOutputTokens,
+    };
+
+    await summarize(chunks, defaults, llm, plentyOfTime);
+
+    expect(SUMMARIZER_DEFAULTS.mapMaxOutputTokens).toBe(4_000);
+    expect(SUMMARIZER_DEFAULTS.reduceMaxOutputTokens).toBe(16_000);
+    expect(llm.requests.filter(isMap).every((r) => r.maxTokens === 4_000)).toBe(true);
+    expect(llm.requests.find(isReduce)!.maxTokens).toBe(16_000);
+  });
+
+  it("los prompts de reduce y de una sola pasada piden un resumen conciso de ~3000 palabras", async () => {
+    const singlePass = new FakeLlm();
+    await summarize([makeChunk(0, "texto")], config, singlePass, plentyOfTime);
+    const mapReduce = new FakeLlm();
+    await summarize(
+      [makeChunk(0, "a", 600), makeChunk(1, "b", 600)],
+      config,
+      mapReduce,
+      plentyOfTime,
+    );
+
+    for (const request of [singlePass.requests[0]!, mapReduce.requests.find(isReduce)!]) {
+      expect(request.systemPrompt).toContain("~3000 palabras");
+      expect(request.systemPrompt).toContain("decisiones");
+    }
   });
 });

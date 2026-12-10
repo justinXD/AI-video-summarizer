@@ -132,7 +132,7 @@ sequenceDiagram
     M->>D: PutObject .md If-None-Match
     M-->>F: summaryKey, stats
     F->>C: Invoke VIDEO_RESULT
-    C->>DB: finalizeVideo PENDING a SUCCEEDED
+    C->>DB: finalizeVideo PENDING (o FAILED) a SUCCEEDED
     C->>DB: lee lote y conteos
     C->>Q: GetQueueAttributes
     alt sin pendientes y lote en reposo
@@ -147,7 +147,7 @@ Puntos relevantes del código:
 1. **Orden PENDING antes de SQS** (`validate-and-enqueue/handler.ts`, `processRecord`): el video se registra como `PENDING` y luego se envía el mensaje, así el verificador nunca ve un lote vacío con trabajo en camino.
 2. **Validación** (`service.ts`, `validateObject`): clave con lista blanca y sin `..`, extensión `.mp4`, tamaño entre 1 byte y 2 GB, firma `ftyp` leída con `Range` de 32 bytes y, por último, existencia del resumen. Un resumen existente produce `skip-already-summarized` sin comparar etag, tamaño ni fecha. Los rechazos no modifican el bucket de origen.
 3. **Procesamiento por registro**: cada registro del evento S3 es independiente. Si alguno falla por error transitorio, el handler lanza `TransientProcessingError` al final y el reintento asíncrono (2 reintentos, fallos a `validatorDlq`) repite el evento. Las operaciones son idempotentes.
-4. **Resumen** (`summarizer.ts`): si toda la transcripción cabe en `singlePassMaxTokens` (6 000 tokens estimados, `ceil(chars/3)`) se hace una sola llamada. Si no, se fragmenta (objetivo 5 000 tokens, solapamiento 400, cortes en límites de segmento), se resume cada fragmento con concurrencia acotada (3) y se consolida en una llamada de reduce. Antes de cada llamada se comprueba el plazo (`deadlineSafetyMs`, 60 s). La escritura es el último paso: ningún fallo previo deja resultados parciales.
+4. **Resumen** (`summarizer.ts`): si toda la transcripción cabe en `singlePassMaxTokens` (6 000 tokens estimados, `ceil(chars/3)`) se hace una sola llamada. Si no, se fragmenta (objetivo 5 000 tokens, solapamiento 400, cortes en límites de segmento), se resume cada fragmento con concurrencia acotada (3) y se consolida en una llamada de reduce. Los topes de salida son configurables (`mapMaxOutputTokens` 4 000 y `reduceMaxOutputTokens` 16 000 por defecto) y los prompts de reduce y de una sola pasada piden un resumen de ~3 000 palabras como máximo. Si una respuesta de map o la final llega con `stopReason: max_tokens`, se lanza `ModelResponseError` en vez de truncar en silencio. Antes de cada llamada se comprueba el plazo (`deadlineSafetyMs`, 60 s). La escritura es el último paso: ningún fallo previo deja resultados parciales.
 5. **Escritura idempotente**: `PutObject` con `If-None-Match: *`. Si otra ejecución ya creó el resumen, no se sobrescribe y la salida indica `alreadyExisted`.
 6. **Mitigación de inyección de prompt**: la transcripción y las notas se pasan entre `<transcript>` y `<notes>` como datos, con las etiquetas neutralizadas, y el modelo no tiene herramientas.
 
@@ -228,7 +228,7 @@ Cuando una ejecución termina en `Failed`, el mensaje ya está en `workDlq`. La 
 
 `CheckQueueDrained` (`orchestrator.ts` y `service.ts`) es la única ruta de cierre.
 
-1. En modo `VIDEO_RESULT` actualiza el ítem del video de `PENDING` a `SUCCEEDED` o `FAILED` con escritura condicional (idempotente).
+1. En modo `VIDEO_RESULT` actualiza el ítem del video con escritura condicional (idempotente): `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED` (reintento desde la DLQ). Si el lote ya está `CLOSED`, solo cambia el estado del video: el lote no se reabre y no se envía otro correo.
 2. Lee con consistencia fuerte los metadatos del lote, los conteos por estado y los contadores de la cola.
 3. El lote está terminado si `videosPending = 0`, la cola no tiene mensajes visibles, en vuelo ni demorados, y `now - lastActivityAt >= quietPeriodSeconds`.
 4. Si no hay trabajo pendiente pero falta reposo: en `VIDEO_RESULT` devuelve `recheckAfterSeconds`; en `BATCH_CHECK` programa el siguiente schedule (`batch-<batchId>-c<n+1>`). Al agotar `maxRechecks` emite la métrica `BatchCheckExhausted` (la alarma avisa). Con videos `PENDING` no reprograma: lo cierra la ejecución de Step Functions de esos videos.
@@ -254,7 +254,7 @@ Reglas implementadas en `DynamoBatchStateRepository`:
 
 - `openOrGetBatch` lee `CURRENT`; si no hay lote abierto crea uno y mueve `CURRENT` en una transacción (`TransactWriteItems`). Si otra invocación gana la carrera, la transacción se cancela y se reutiliza el lote ganador (hasta 5 intentos).
 - `registerVideo` usa `attribute_not_exists(sk)`: un evento duplicado no sobrescribe un estado.
-- `finalizeVideo` exige `status = PENDING`; repetirlo devuelve `already-final`.
+- `finalizeVideo` aplica `PENDING` a `SUCCEEDED`/`FAILED` y `FAILED` a `SUCCEEDED`. `SUCCEEDED` es terminal; `FAILED` a `FAILED`, `SKIPPED`, `REJECTED` y las entregas duplicadas devuelven `already-final` sin cambios. La `UpdateExpression` se arma según el caso y nunca envía `undefined`: con `FAILED` y `errorName` escribe `errorName`; en los demás casos hace `REMOVE errorName`, lo que limpia el de un fallo previo al pasar a `SUCCEEDED`. `errorName` se ignora si el resultado es `SUCCEEDED`.
 - `touchActivity` exige `lastActivityAt < :now`: nunca retrocede.
 - La clave del video usa solo `jobName` (hash); el nombre del archivo no se guarda.
 - `batchId` tiene el formato `b-YYYYMMDDTHHMMSSZ-xxxx`.
@@ -288,7 +288,7 @@ erDiagram
     }
 ```
 
-Transiciones de estado de un video: `PENDING` a `SUCCEEDED` o `FAILED` (por `CheckQueueDrained`). `SKIPPED` y `REJECTED` se escriben ya como finales (por `ValidateAndEnqueue`). Transiciones del lote: `OPEN` a `CLOSED` y, solo si falla la notificación, `CLOSED` a `OPEN`.
+Transiciones de estado de un video (por `CheckQueueDrained`): `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED` cuando un reintento desde la DLQ tiene éxito. `SUCCEEDED` es terminal. Un `FAILED` a `SUCCEEDED` en un lote `OPEN` se cuenta como éxito en el correo; en un lote `CLOSED` solo actualiza el video, sin reabrir el lote ni reenviar correo. `SKIPPED` y `REJECTED` se escriben ya como finales (por `ValidateAndEnqueue`). Transiciones del lote: `OPEN` a `CLOSED` y, solo si falla la notificación, `CLOSED` a `OPEN`.
 
 ### Artefactos en S3 y mensajes
 

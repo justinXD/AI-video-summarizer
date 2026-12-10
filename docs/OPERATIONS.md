@@ -150,12 +150,15 @@ Se leen del contexto de CDK (`-c clave=valor` o `cdk.json`) en `bin/app.ts` y se
 | `mapConcurrency` | Máximo de llamadas simultáneas a Bedrock en la fase map. |
 | `singlePassMaxTokens` | Total estimado de tokens hasta el cual se resume en una sola llamada. |
 | `deadlineSafetyMs` | Margen mínimo de plazo de la Lambda para iniciar una llamada a Bedrock. |
+| `mapMaxOutputTokens` | Tope de tokens de salida por llamada de la fase map (variable `MAP_MAX_OUTPUT_TOKENS`). Entero 1 000–60 000; por defecto 4 000. |
+| `reduceMaxOutputTokens` | Tope de tokens de salida de la llamada final, reduce o una sola pasada (variable `REDUCE_MAX_OUTPUT_TOKENS`). Entero 1 000–60 000; por defecto 16 000. |
 
 Reglas de validación relevantes para operar:
 
 - `mapModelId` y `reduceModelId` deben empezar con `us.`. Los perfiles `global.` se rechazan porque pueden enrutar fuera de EE. UU.
 - `destinationRegions` solo admite regiones `us-*` y elimina duplicados.
 - `transcribeLanguageCode` tiene formato `xx-XX`.
+- `mapMaxOutputTokens` y `reduceMaxOutputTokens` son topes de **salida** por llamada, distintos del umbral de **entrada** `singlePassMaxTokens`. Si el modelo agota el tope (`stopReason: max_tokens`) en cualquiera de las fases, el video falla con `ModelResponseError` en lugar de guardar un resumen truncado; en ese caso se sube el tope (Haiku 4.5 admite unos 64 K de salida).
 
 Los valores por defecto están en `CONFIG_DEFAULTS` de `lib/config.ts`; consultarlos allí para no duplicarlos en este documento.
 
@@ -228,7 +231,8 @@ Notas:
 
 - No borrar un job `COMPLETED` válido: el video se retranscribiría y se pagaría de nuevo.
 - Si el redrive mueve varios mensajes y solo uno requiere limpiar el job, borrar los jobs fallidos de todos ellos antes de iniciar el movimiento.
-- Un redrive después de cerrado el lote procesa el video normalmente y escribe el resumen en `summaries/`. La actualización condicional `PENDING` a final no aplica, así que no se envía un segundo correo de finalización. El resultado se verifica en el bucket `summaries`.
+- Un redrive después de cerrado el lote procesa el video normalmente y escribe el resumen en `summaries/`. El estado del video pasa de `FAILED` a `SUCCEEDED` (si el reintento tiene éxito), pero el lote sigue `CLOSED` y no se envía un segundo correo de finalización; el correo ya enviado conserva el conteo anterior. Un reintento que vuelve a fallar deja `FAILED` sin cambios. El resultado se verifica en el bucket `summaries` y en el ítem `VIDEO#<jobName>` (sección 7.1).
+- Si el lote sigue `OPEN` cuando el reintento tiene éxito, `FAILED` a `SUCCEEDED` se cuenta como éxito en el correo de cierre. `SUCCEEDED` es terminal: un resultado `FAILED` posterior no lo modifica.
 
 ### 6.2 `validatorDlq` (fallos de `ValidateAndEnqueue` y del Scheduler)
 
@@ -290,6 +294,8 @@ aws dynamodb update-item --region us-east-1 --table-name <TABLE> \
   --expression-attribute-names '{"#s":"status"}' \
   --expression-attribute-values '{":failed":{"S":"FAILED"},":pending":{"S":"PENDING"},":e":{"S":"ManualClose"},":now":{"S":"<ISO-8601 UTC>"}}'
 ```
+
+`errorName` solo se escribe porque este comando marca `FAILED`. Al reprocesar luego ese video desde la DLQ (sección 6.1), el sistema lo pasa a `SUCCEEDED` y elimina `errorName`.
 
 Antes, confirmar que el video realmente no está en `workQueue` ni en ejecución (cola, `workDlq` y ejecuciones de Step Functions); si lo está, marcarlo `FAILED` haría que el correo informe un fallo que luego se resuelve. Si el video se debe reprocesar, usar mejor el redrive (sección 6) o reinvocar `ValidateAndEnqueue`.
 

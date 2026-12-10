@@ -33,7 +33,8 @@ export interface CheckOrchestratorDeps {
 /**
  * Procesa una invocación validada.
  *
- * - `VIDEO_RESULT`: registra el resultado y evalúa el lote; si falta reposo devuelve
+ * - `VIDEO_RESULT`: registra el resultado (permite `FAILED` a `SUCCEEDED`; en un lote
+ *   `CLOSED` solo actualiza el video, sin reabrir ni reenviar correo) y evalúa el lote; si falta reposo devuelve
  *   `recheckAfterSeconds = quietPeriodSeconds` mientras `recheckCount < maxRechecks`.
  * - `BATCH_CHECK`: evalúa el lote; si falta reposo reprograma mientras
  *   `checkCount < maxRechecks`. Con videos `PENDING` no reprograma ni cierra.

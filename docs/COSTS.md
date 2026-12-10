@@ -42,7 +42,7 @@ Amazon Transcribe es el mayor componente (≈ $7.20, 64 % del escenario A). Camb
 | Ruta de resumen | map-reduce, porque 16 000 > `singlePassMaxTokens` (6 000) | `lib/config.ts` |
 | Fragmentos por video | 4 (objetivo 5 000 tokens, solape 400) | `SUMMARIZER_DEFAULTS` en `summarizer.ts` |
 | Tokens de entrada por video | ≈ 24 000 (map ≈ 19 200 con solape y prompts; reduce ≈ 5 300 con las notas) | Cálculo |
-| Tokens de salida por video | ≈ 7 000 (4 notas de ≈ 1 200 más resumen final de ≈ 2 200; topes 2 000 y 6 000) | Supuesto |
+| Tokens de salida por video | ≈ 7 000 (4 notas de ≈ 1 200 más resumen final de ≈ 2 200; topes 4 000 y 16 000; los prompts piden ≤ ~3 000 palabras) | Supuesto |
 | Tokens por lote | 480 K de entrada y 140 K de salida | 20 × 24 K y 20 × 7 K |
 | Duración de `SummarizeTranscript` | 300 s con 1 024 MB (arm64) | Diseño D3 |
 | Invocaciones de `ValidateAndEnqueue` | 20 de ≈ 2 s con 256 MB | Supuesto |
@@ -60,6 +60,7 @@ Valores de `CONFIG_DEFAULTS` en `lib/config.ts` y constantes de `lib/constructs`
 |---|---|---|
 | `mapModelId` y `reduceModelId` | `us.anthropic.claude-haiku-4-5-20251001-v1:0` | Define el escenario. El prefijo `us.` es un perfil entre regiones y se factura con la tarifa **Regional CRIS** (≈ 10 % sobre la tarifa global) |
 | `singlePassMaxTokens` | 6 000 | Una transcripción de 16 K tokens siempre usa map-reduce |
+| `mapMaxOutputTokens` / `reduceMaxOutputTokens` | 4 000 / 16 000 | Tope de salida por llamada. Máximo teórico por video: 4 × 4 000 + 16 000 = 32 000 tokens, o 640 K por lote de 20. Con Haiku 4.5 ($5.50 por M) son $3.52 frente a $0.77 del supuesto de 140 K: Bedrock llegaría como máximo a ≈ $4.05 en vez de $1.30 (Sonnet 4.6: ≈ $10.56). El uso real queda cerca del supuesto porque el prompt limita el resumen a ~3 000 palabras |
 | `mapConcurrency` | 3 | No cambia el costo, solo la duración |
 | `quietPeriodSeconds` / `maxRechecks` | 600 s / 6 | Cada rechequeo agrega transiciones de Step Functions y un schedule; costo despreciable |
 | `transcribe.languageCode` | `es-US` | Tarifa de transcripción por lotes estándar, sin identificación de hablantes ni redacción |

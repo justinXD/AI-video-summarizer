@@ -50,7 +50,10 @@ class FakeRepository implements BatchStateRepository {
     return Promise.resolve([...this.videos.values()].filter((s) => s === "PENDING").length);
   }
   finalizeVideo(_batch: string, jobName: string, outcome: "SUCCEEDED" | "FAILED") {
-    if (this.videos.get(jobName) !== "PENDING") return Promise.resolve("already-final" as const);
+    const current = this.videos.get(jobName);
+    // Misma regla que el repositorio real: PENDING a final y FAILED a SUCCEEDED.
+    const allowed = current === "PENDING" || (current === "FAILED" && outcome === "SUCCEEDED");
+    if (!allowed) return Promise.resolve("already-final" as const);
     this.videos.set(jobName, outcome);
     return Promise.resolve("applied" as const);
   }
@@ -217,6 +220,44 @@ describe("checkQueueDrained BATCH_CHECK closing (Req 9.3, 9.4)", () => {
     expect(first.notificationSent).toBe(true);
     expect(second.notificationSent).toBe(false);
     expect(publish).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("checkQueueDrained FAILED to SUCCEEDED retry from the DLQ", () => {
+  it("updates the video on a CLOSED batch without reopening it or sending another email", async () => {
+    const repository = new FakeRepository(["FAILED"]);
+    repository.status = "CLOSED";
+    const { run, publish } = build(repository);
+
+    const output = await run(videoResult());
+
+    expect(repository.videos.get(job(0))).toBe("SUCCEEDED");
+    expect(repository.status).toBe("CLOSED");
+    expect(output.notificationSent).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("counts the retried video as SUCCEEDED when the batch is still OPEN", async () => {
+    const repository = new FakeRepository(["FAILED", "SUCCEEDED"]);
+    const { run, publish } = build(repository, { elapsed: 599 });
+
+    await run(videoResult());
+
+    expect(await repository.countByStatus()).toMatchObject({ SUCCEEDED: 2, FAILED: 0 });
+    expect(publish).not.toHaveBeenCalled();
+    const closing = build(repository);
+    const output = await closing.run(batchCheck());
+    expect(output.notificationSent).toBe(true);
+    expect(closing.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps SUCCEEDED when a late FAILED result arrives", async () => {
+    const repository = new FakeRepository(["SUCCEEDED"]);
+    const { run } = build(repository, { elapsed: 599 });
+
+    await run(videoResult({ outcome: "FAILED", errorName: "Late" }));
+
+    expect(repository.videos.get(job(0))).toBe("SUCCEEDED");
   });
 });
 

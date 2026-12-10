@@ -115,6 +115,9 @@ Contrato en `src/lambdas/check-queue-drained/check-input.ts`. `parseCheckInput` 
 | `queueUrl` | string | URL `https` de la cola de trabajo, hasta 2048 caracteres. |
 | `recheckCount` | entero | Entre 0 y `maxRechecks` (por defecto 6). |
 
+Efecto sobre el estado del video: `PENDING` pasa a `SUCCEEDED` o `FAILED`; un `SUCCEEDED` posterior a un `FAILED` (reintento desde la DLQ) lo cambia a `SUCCEEDED` y elimina `errorName`. `SUCCEEDED` es terminal y un `FAILED` repetido no cambia nada. En un lote `CLOSED` solo se actualiza el video (sin correo adicional). `errorName` solo se persiste con `FAILED`.
+
+
 Éxito:
 
 ```json

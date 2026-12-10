@@ -45,7 +45,10 @@ class FakeRepository implements BatchStateRepository {
     return Promise.resolve([...this.videos.values()].filter((s) => s === "PENDING").length);
   }
   finalizeVideo(_batch: string, jobName: string, outcome: "SUCCEEDED" | "FAILED") {
-    if (this.videos.get(jobName) !== "PENDING") return Promise.resolve("already-final" as const);
+    const current = this.videos.get(jobName);
+    // Misma regla que el repositorio real: PENDING a final y FAILED a SUCCEEDED.
+    const allowed = current === "PENDING" || (current === "FAILED" && outcome === "SUCCEEDED");
+    if (!allowed) return Promise.resolve("already-final" as const);
     this.videos.set(jobName, outcome);
     return Promise.resolve("applied" as const);
   }
@@ -128,6 +131,17 @@ describe("CheckQueueDrainedService", () => {
     expect(await service.recordResult(BATCH_ID, job(0), "SUCCEEDED")).toBe("applied");
     expect(await service.recordResult(BATCH_ID, job(0), "FAILED")).toBe("already-final");
     expect(repository.videos.get(job(0))).toBe("SUCCEEDED");
+  });
+
+  it("allows FAILED to SUCCEEDED but keeps SUCCEEDED and FAILED repeats as already-final", async () => {
+    const repository = new FakeRepository(["FAILED", "FAILED", "SUCCEEDED"]);
+    const { service } = build(repository);
+    expect(await service.recordResult(BATCH_ID, job(0), "SUCCEEDED")).toBe("applied");
+    expect(await service.recordResult(BATCH_ID, job(1), "FAILED")).toBe("already-final");
+    expect(await service.recordResult(BATCH_ID, job(2), "FAILED")).toBe("already-final");
+    expect(repository.videos.get(job(0))).toBe("SUCCEEDED");
+    expect(repository.videos.get(job(1))).toBe("FAILED");
+    expect(repository.videos.get(job(2))).toBe("SUCCEEDED");
   });
 
   it("closes and publishes one message with a consistent report", async () => {

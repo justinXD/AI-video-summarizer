@@ -32,6 +32,29 @@ function conditionalFailure(): Error {
   return error;
 }
 
+/**
+ * Reproduce el rechazo del SDK real: un `undefined` en `ExpressionAttributeValues` lanza
+ * un `ValidationException` ("ExpressionAttributeValues contains invalid value: undefined").
+ * Aplica también a los `Put` de una transacción.
+ */
+function assertNoUndefinedValues(input: CommandInput): void {
+  const maps = [
+    input.ExpressionAttributeValues,
+    ...(input.TransactItems ?? []).map((entry) => entry.Put.ExpressionAttributeValues),
+  ];
+  for (const map of maps) {
+    for (const [token, value] of Object.entries(map ?? {})) {
+      if (value === undefined) {
+        const error = new Error(
+          `ExpressionAttributeValues contains invalid value: undefined for key ${token}`,
+        );
+        error.name = "ValidationException";
+        throw error;
+      }
+    }
+  }
+}
+
 /** Evalúa las condiciones que usa el repositorio. */
 function evaluateCondition(
   condition: string | undefined,
@@ -48,6 +71,10 @@ function evaluateCondition(
       return existing === undefined || existing["batchId"] === values[":previous"];
     case "#status = :pending":
       return existing?.["status"] === values[":pending"];
+    case "#status = :pending OR #status = :failed":
+      return (
+        existing?.["status"] === values[":pending"] || existing?.["status"] === values[":failed"]
+      );
     case "#status = :open":
       return existing?.["status"] === values[":open"];
     case "#status = :closed":
@@ -87,6 +114,7 @@ class FakeDynamo {
     const name = (command as object).constructor.name;
     const input = (command as { input: CommandInput }).input;
     this.sent.push(name);
+    assertNoUndefinedValues(input);
     if (this.failNextWith !== undefined) {
       const error = this.failNextWith;
       this.failNextWith = undefined;
@@ -331,16 +359,28 @@ describe("DynamoBatchStateRepository.finalizeVideo (Requirement 7.2)", () => {
     expect(fake.get("BATCH#batch-1", `VIDEO#${JOB_A}`)?.["status"]).toBe("SUCCEEDED");
   });
 
-  it("applies only one of two concurrent finalizations", async () => {
+  it("applies only one of two concurrent identical finalizations", async () => {
     const { repository } = setup();
     await repository.registerVideo("batch-1", JOB_A, "PENDING");
 
     const results = await Promise.all([
       repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED"),
-      repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Boom"),
+      repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED"),
     ]);
 
     expect(results.filter((result) => result === "applied")).toHaveLength(1);
+  });
+
+  it("ends in SUCCEEDED when SUCCEEDED and FAILED race", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+
+    await Promise.all([
+      repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED"),
+      repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Boom"),
+    ]);
+
+    expect(fake.get("BATCH#batch-1", `VIDEO#${JOB_A}`)?.["status"]).toBe("SUCCEEDED");
   });
 
   it("does not finalize SKIPPED or REJECTED videos", async () => {
@@ -359,6 +399,128 @@ describe("DynamoBatchStateRepository.finalizeVideo (Requirement 7.2)", () => {
     await expect(repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED")).rejects.toBeInstanceOf(
       BatchStateError,
     );
+  });
+});
+
+describe("DynamoBatchStateRepository.finalizeVideo errorName handling and FAILED to SUCCEEDED", () => {
+  const videoItem = (fake: FakeDynamo) => fake.get("BATCH#batch-1", `VIDEO#${JOB_A}`);
+
+  it("rejects undefined expression values like the real SDK (fake self-check)", async () => {
+    const { fake } = setup();
+
+    await expect(
+      fake.client.send({
+        constructor: { name: "UpdateCommand" },
+        input: { ExpressionAttributeValues: { ":x": undefined } },
+      } as never),
+    ).rejects.toMatchObject({ name: "ValidationException" });
+  });
+
+  it("finalizes a success without errorName and without writing the attribute", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+
+    const result = await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+
+    expect(result).toBe("applied");
+    expect(videoItem(fake)?.["status"]).toBe("SUCCEEDED");
+    expect(videoItem(fake)).not.toHaveProperty("errorName");
+  });
+
+  it("stores errorName on a failure", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "TranscriptionFailed");
+
+    expect(videoItem(fake)).toMatchObject({ status: "FAILED", errorName: "TranscriptionFailed" });
+  });
+
+  it("finalizes a failure without errorName without writing the attribute", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED");
+
+    expect(videoItem(fake)?.["status"]).toBe("FAILED");
+    expect(videoItem(fake)).not.toHaveProperty("errorName");
+  });
+
+  it("applies FAILED to SUCCEEDED and removes the previous errorName", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "TranscriptionFailed");
+
+    const result = await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+
+    expect(result).toBe("applied");
+    expect(videoItem(fake)?.["status"]).toBe("SUCCEEDED");
+    expect(videoItem(fake)).not.toHaveProperty("errorName");
+  });
+
+  it("does not write errorName when the outcome is SUCCEEDED", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+
+    await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED", "Ignored");
+
+    expect(videoItem(fake)).not.toHaveProperty("errorName");
+  });
+
+  it("keeps SUCCEEDED terminal when a later FAILED arrives", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+    await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+    const before = { ...videoItem(fake) };
+
+    const result = await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Late");
+
+    expect(result).toBe("already-final");
+    expect(videoItem(fake)).toEqual(before);
+  });
+
+  it("treats FAILED to FAILED as an idempotent no-op", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "First");
+    const before = { ...videoItem(fake) };
+
+    const result = await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Second");
+
+    expect(result).toBe("already-final");
+    expect(videoItem(fake)).toEqual(before);
+  });
+
+  it("treats a duplicate delivery after FAILED to SUCCEEDED as a no-op", async () => {
+    const { fake, repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Boom");
+    await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+    const before = { ...videoItem(fake) };
+
+    const duplicate = await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+
+    expect(duplicate).toBe("already-final");
+    expect(videoItem(fake)).toEqual(before);
+  });
+
+  it("moves counts from FAILED to SUCCEEDED after the transition", async () => {
+    const { repository } = setup();
+    await repository.registerVideo("batch-1", JOB_A, "PENDING");
+    await repository.registerVideo("batch-1", JOB_B, "PENDING");
+    await repository.finalizeVideo("batch-1", JOB_A, "FAILED", "Boom");
+    await repository.finalizeVideo("batch-1", JOB_B, "SUCCEEDED");
+    expect(await repository.countByStatus("batch-1")).toMatchObject({ SUCCEEDED: 1, FAILED: 1 });
+
+    await repository.finalizeVideo("batch-1", JOB_A, "SUCCEEDED");
+
+    expect(await repository.countByStatus("batch-1")).toEqual({
+      PENDING: 0,
+      SUCCEEDED: 2,
+      FAILED: 0,
+      SKIPPED: 0,
+      REJECTED: 0,
+    });
   });
 });
 

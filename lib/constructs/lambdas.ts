@@ -203,6 +203,8 @@ export class Lambdas extends Construct {
         MAP_CONCURRENCY: String(config.summarizer.mapConcurrency),
         SINGLE_PASS_MAX_TOKENS: String(config.summarizer.singlePassMaxTokens),
         DEADLINE_SAFETY_MS: String(config.summarizer.deadlineSafetyMs),
+        MAP_MAX_OUTPUT_TOKENS: String(config.summarizer.mapMaxOutputTokens),
+        REDUCE_MAX_OUTPUT_TOKENS: String(config.summarizer.reduceMaxOutputTokens),
       },
     });
   }

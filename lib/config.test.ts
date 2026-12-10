@@ -16,11 +16,23 @@ describe("resolveConfig", () => {
       mapConcurrency: 3,
       singlePassMaxTokens: 6000,
       deadlineSafetyMs: 60000,
+      mapMaxOutputTokens: 4000,
+      reduceMaxOutputTokens: 16000,
     });
     expect(config.notificationEmailSecretName).toBe("video-summarizer/notification-email");
     expect(config.notificationEmailSecretKey).toBe("email");
   });
 
+  it("accepts custom output token limits and rejects values outside 1000-60000", () => {
+    expect(
+      resolveConfig({ mapMaxOutputTokens: "8000", reduceMaxOutputTokens: 32000 }).summarizer,
+    ).toMatchObject({ mapMaxOutputTokens: 8000, reduceMaxOutputTokens: 32000 });
+    for (const key of ["mapMaxOutputTokens", "reduceMaxOutputTokens"]) {
+      for (const invalid of [999, 60_001, 1.5, "abc", -5]) {
+        expect(() => resolveConfig({ [key]: invalid })).toThrow(ConfigValidationError);
+      }
+    }
+  });
   it("accepts a custom notification secret key and rejects invalid ones", () => {
     expect(resolveConfig({ notificationEmailSecretKey: " mail.addr-1_x " })).toMatchObject({
       notificationEmailSecretKey: "mail.addr-1_x",

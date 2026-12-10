@@ -132,7 +132,9 @@ describe("Lambdas construct", () => {
       [
         "DEADLINE_SAFETY_MS",
         "MAP_CONCURRENCY",
+        "MAP_MAX_OUTPUT_TOKENS",
         "MAP_MODEL_ID",
+        "REDUCE_MAX_OUTPUT_TOKENS",
         "REDUCE_MODEL_ID",
         "SINGLE_PASS_MAX_TOKENS",
         "SUMMARIES_BUCKET",
@@ -140,6 +142,8 @@ describe("Lambdas construct", () => {
       ].sort(),
     );
     expect(props.Environment.Variables.MAP_MODEL_ID).toBe(CONFIG_DEFAULTS.mapModelId);
+    expect(props.Environment.Variables.MAP_MAX_OUTPUT_TOKENS).toBe("4000");
+    expect(props.Environment.Variables.REDUCE_MAX_OUTPUT_TOKENS).toBe("16000");
   });
 
   it("ValidateAndEnqueue y CheckQueueDrained exponen las variables que leen los handlers", () => {

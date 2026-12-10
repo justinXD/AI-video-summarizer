@@ -25,6 +25,8 @@ export const ENV = {
   mapConcurrency: "MAP_CONCURRENCY",
   singlePassMaxTokens: "SINGLE_PASS_MAX_TOKENS",
   deadlineSafetyMs: "DEADLINE_SAFETY_MS",
+  mapMaxOutputTokens: "MAP_MAX_OUTPUT_TOKENS",
+  reduceMaxOutputTokens: "REDUCE_MAX_OUTPUT_TOKENS",
 } as const;
 
 /** Variables de entorno requeridas por el handler, ya validadas. */
@@ -64,6 +66,7 @@ export function loadEnvironment(env: Env): HandlerEnvironment {
     transcriptsBucket: requireString(env, ENV.transcriptsBucket),
     summariesBucket: requireString(env, ENV.summariesBucket),
     summarizer: {
+      ...SUMMARIZER_DEFAULTS,
       singlePassMaxTokens: optionalPositiveInt(
         env,
         ENV.singlePassMaxTokens,
@@ -77,7 +80,16 @@ export function loadEnvironment(env: Env): HandlerEnvironment {
       ),
       mapModelId: env[ENV.mapModelId]?.trim() || CONFIG_DEFAULTS.mapModelId,
       reduceModelId: env[ENV.reduceModelId]?.trim() || CONFIG_DEFAULTS.reduceModelId,
-      ...SUMMARIZER_DEFAULTS,
+      mapMaxOutputTokens: optionalPositiveInt(
+        env,
+        ENV.mapMaxOutputTokens,
+        CONFIG_DEFAULTS.mapMaxOutputTokens,
+      ),
+      reduceMaxOutputTokens: optionalPositiveInt(
+        env,
+        ENV.reduceMaxOutputTokens,
+        CONFIG_DEFAULTS.reduceMaxOutputTokens,
+      ),
     },
   };
 }

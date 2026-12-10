@@ -59,7 +59,10 @@ class InMemoryRepository implements BatchStateRepository {
     outcome: "SUCCEEDED" | "FAILED",
   ): Promise<FinalizeResult> {
     await Promise.resolve();
-    if (this.videos.get(job) !== "PENDING") return "already-final";
+    const current = this.videos.get(job);
+    // Misma regla que el repositorio real: PENDING a final y FAILED a SUCCEEDED.
+    const allowed = current === "PENDING" || (current === "FAILED" && outcome === "SUCCEEDED");
+    if (!allowed) return "already-final";
     this.videos.set(job, outcome);
     return "applied";
   }
@@ -129,7 +132,7 @@ const waveArbitrary: fc.Arbitrary<Wave> = fc.record({
 });
 
 const initialStatusesArbitrary = fc.array(
-  fc.constantFrom<VideoStatus>("PENDING", "PENDING", "SUCCEEDED", "SKIPPED", "REJECTED"),
+  fc.constantFrom<VideoStatus>("PENDING", "PENDING", "SUCCEEDED", "FAILED", "SKIPPED", "REJECTED"),
   { minLength: 1, maxLength: 4 },
 );
 

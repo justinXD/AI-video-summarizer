@@ -151,8 +151,15 @@ export class CheckQueueDrainedService {
   }
 
   /**
-   * Registra el resultado de un video (`PENDING` a `SUCCEEDED`/`FAILED`). Es idempotente:
-   * repetir la llamada devuelve `already-final` sin cambiar el estado (Requirement 7.2).
+   * Registra el resultado de un video. Transiciones: `PENDING` a `SUCCEEDED`/`FAILED` y
+   * `FAILED` a `SUCCEEDED` (reintento desde la DLQ). Es idempotente: repetir la llamada,
+   * `FAILED` tras `FAILED` o cualquier resultado tras `SUCCEEDED` devuelve `already-final`
+   * sin cambiar el estado (Requirement 7.2).
+   *
+   * El cambio de estado nunca reabre un lote `CLOSED` ni dispara un segundo correo:
+   * `evaluate` marca `alreadyClosed` y `checkAndClose` no cierra ni publica. En un lote
+   * `OPEN`, `countByStatus` lee el estado vigente, así que el conteo del correo refleja
+   * la transición.
    *
    * @param errorName Solo el nombre del error, nunca su mensaje.
    * @throws BatchStateError si el video no existe en el lote.

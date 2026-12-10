@@ -51,7 +51,11 @@ export interface BatchMeta {
 /** Conteo de videos por estado; todos los estados presentes aunque sean 0. */
 export type StatusCounts = Readonly<Record<VideoStatus, number>>;
 
-/** Resultado de `finalizeVideo`. */
+/**
+ * Resultado de `finalizeVideo`: `applied` si la llamada cambió el estado del video;
+ * `already-final` si no hubo cambio (entrega duplicada, `FAILED` repetido, `SUCCEEDED`
+ * terminal, `SKIPPED` o `REJECTED`).
+ */
 export type FinalizeResult = "applied" | "already-final";
 
 /**
@@ -72,7 +76,10 @@ export interface BatchStateRepository {
   touchActivity(batchId: string, now: Date): Promise<void>;
   /** Lectura consistente del número de videos `PENDING`. */
   countPending(batchId: string): Promise<number>;
-  /** Transición condicional `PENDING` a estado final; idempotente. */
+  /**
+   * Transición condicional: `PENDING` a `SUCCEEDED`/`FAILED` y `FAILED` a `SUCCEEDED`.
+   * Idempotente; `SUCCEEDED` es terminal. No reabre lotes `CLOSED`.
+   */
   finalizeVideo(
     batchId: string,
     jobName: string,
@@ -110,6 +117,42 @@ export interface DynamoBatchStateOptions {
 
 function isConditionalCheckFailed(error: unknown): boolean {
   return error instanceof Error && error.name === "ConditionalCheckFailedException";
+}
+
+interface FinalizeUpdate {
+  readonly UpdateExpression: string;
+  readonly ConditionExpression: string;
+  readonly ExpressionAttributeNames: Record<string, string>;
+  readonly ExpressionAttributeValues: Record<string, string>;
+}
+
+/**
+ * Construye la actualización de `finalizeVideo` sin valores `undefined`.
+ * `SUCCEEDED` también acepta partir de `FAILED`; `FAILED` solo parte de `PENDING`.
+ */
+function buildFinalizeUpdate(outcome: VideoOutcome, errorName: string | undefined): FinalizeUpdate {
+  const values: Record<string, string> = {
+    ":outcome": outcome,
+    ":pending": "PENDING",
+    ":now": new Date().toISOString(),
+  };
+  const condition =
+    outcome === "SUCCEEDED" ? "#status = :pending OR #status = :failed" : "#status = :pending";
+  if (outcome === "SUCCEEDED") values[":failed"] = "FAILED";
+
+  let update = "SET #status = :outcome, updatedAt = :now";
+  if (errorName === undefined) {
+    update += " REMOVE errorName";
+  } else {
+    update = "SET #status = :outcome, errorName = :errorName, updatedAt = :now";
+    values[":errorName"] = errorName;
+  }
+  return {
+    UpdateExpression: update,
+    ConditionExpression: condition,
+    ExpressionAttributeNames: { "#status": "status" },
+    ExpressionAttributeValues: values,
+  };
 }
 
 /** Adaptador DynamoDB de `BatchStateRepository`. */
@@ -208,6 +251,21 @@ export class DynamoBatchStateRepository implements BatchStateRepository {
     return (await this.countByStatus(batchId)).PENDING;
   }
 
+  /**
+   * Registra el resultado de un video con una escritura condicional.
+   *
+   * Transiciones permitidas: `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED`
+   * (reintento desde la DLQ tras un fallo previo). `SUCCEEDED` es terminal; `FAILED` a
+   * `FAILED`, `SKIPPED` y `REJECTED` no cambian y devuelven `already-final`.
+   *
+   * `errorName` solo se escribe con `outcome = "FAILED"`. En cualquier otro caso el
+   * atributo no se escribe y, si existía por un fallo previo, se elimina (`REMOVE`).
+   * Nunca se envía un valor `undefined` ni un valor por defecto a DynamoDB.
+   *
+   * @param errorName Solo el nombre del error, nunca su mensaje.
+   * @returns `applied` si esta llamada cambió el estado; `already-final` si no hubo cambio.
+   * @throws BatchStateError si el video no existe en el lote o `jobName` no es un hash.
+   */
   async finalizeVideo(
     batchId: string,
     jobName: string,
@@ -216,20 +274,13 @@ export class DynamoBatchStateRepository implements BatchStateRepository {
   ): Promise<FinalizeResult> {
     this.assertJobName(jobName);
     const key = { pk: batchPk(batchId), sk: videoSk(jobName) };
+    const recordedErrorName = outcome === "FAILED" ? errorName : undefined;
     try {
       await this.client.send(
         new UpdateCommand({
           TableName: this.tableName,
           Key: key,
-          UpdateExpression: "SET #status = :outcome, errorName = :errorName, updatedAt = :now",
-          ConditionExpression: "#status = :pending",
-          ExpressionAttributeNames: { "#status": "status" },
-          ExpressionAttributeValues: {
-            ":outcome": outcome,
-            ":pending": "PENDING",
-            ":errorName": errorName,
-            ":now": new Date().toISOString(),
-          },
+          ...buildFinalizeUpdate(outcome, recordedErrorName),
         }),
       );
       return "applied";

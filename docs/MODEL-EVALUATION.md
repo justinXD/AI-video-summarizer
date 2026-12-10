@@ -42,6 +42,7 @@ Compara Claude Haiku 4.5 y Sonnet 4.6 sobre la misma transcripción, a ciegas. E
 - No imprime contenido de transcripciones ni resúmenes; solo conteos, etiquetas y costo.
 - Los precios por millón de tokens están como constantes en el script (Haiku $1 / $5, Sonnet $3 / $15, entrada / salida); verifícalos contra la tarifa vigente.
 - El script reutiliza el código de producción de `src/lambdas/summarize-transcript/` (`parseTranscript`, `chunkSegments`, `summarizeSegments` con sus prompts y `AnthropicMessagesClient`, el adaptador de la Messages API (InvokeModel en bedrock-runtime)), por lo que evalúa exactamente lo que se despliega. La lógica propia está en `scripts/lib/` (adaptador `evaluation-adapter.ts`, costo en `cost.ts` y `cost-tracking-llm-client.ts`) y tiene pruebas unitarias.
+- Los topes de salida de producción (`mapMaxOutputTokens` 4 000, `reduceMaxOutputTokens` 16 000) vienen de `SUMMARIZER_DEFAULTS`; un `max_tokens` en cualquier fase aborta la evaluación de ese video con `ModelResponseError`.
 - Opciones de fragmentación (por defecto, las de producción): `--single-pass-tokens 6000`, `--chunk-tokens 5000`, `--overlap-tokens 400`.
 
 ## Resultado
