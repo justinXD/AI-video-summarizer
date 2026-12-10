@@ -3,7 +3,7 @@
  * No registra ni conserva el contenido de la transcripción fuera de los valores devueltos.
  */
 
-import { EmptyTranscriptError, InvalidTranscriptError } from "../../shared/errors";
+import { EmptyTranscriptError, InvalidTranscriptError } from "../../shared/errors.ts";
 
 /** Ítem de la salida de Amazon Transcribe (palabra o puntuación). */
 export interface TranscribeItem {

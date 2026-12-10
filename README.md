@@ -15,7 +15,7 @@ Flujo serverless en AWS que resume seminarios en video (MP4) a Markdown. Al subi
 
 ## Requisitos
 
-- Node.js 20 o superior (CI usa 22).
+- Node.js 24 o superior (CI usa 24; las Lambdas usan `nodejs24.x`).
 - Python 3.12 y `cfn-lint` solo para `npm run lint:cfn`.
 
 ## Comandos
@@ -24,6 +24,7 @@ Flujo serverless en AWS que resume seminarios en video (MP4) a Markdown. Al subi
 npm ci                  # instalar dependencias
 npm test                # pruebas (vitest)
 npm run build           # verificación de tipos (tsc --noEmit)
+npm run check:lambda-ts # importa cada Lambda con el type stripping real de Node 24
 npm run lint            # eslint
 npm run format:check    # prettier --check (npm run format aplica los cambios)
 npx cdk synth           # sintetizar (no requiere el correo)
@@ -32,6 +33,8 @@ npm run lint:cfn        # cfn-lint sobre cdk.out
 
 Todos los parámetros tienen valor por defecto. El correo de notificación no es un parámetro: se guarda a mano en un secreto de AWS Secrets Manager (`video-summarizer/notification-email` por defecto, formato Clave-valor con la clave `email`) y la plantilla solo contiene una referencia dinámica a esa clave. Los parámetros y sus valores por defecto están en `lib/config.ts` y en [docs/OPERATIONS.md](docs/OPERATIONS.md). El synth aplica cdk-nag y falla si hay hallazgos sin suprimir.
 
+## Lambdas en TypeScript sin transpilar
+Las Lambdas usan `nodejs24.x` y se despliegan como código TypeScript tal cual, sin bundling: Node 24 elimina los tipos al importar los `.ts`. El paquete incluye `package.json` con `{"type":"module"}` y un shim `index.mjs` generado por función (no versionado). Por eso el código de `src/` y `lib/config.ts` solo puede usar sintaxis borrable (sin `enum`, `namespace` ni *parameter properties*; imports relativos con extensión `.ts`; `import type` para tipos). AWS documenta oficialmente la transpilación; el type stripping en Lambda es un comportamiento de Node, no una característica anunciada del servicio. `nodejs26.x` es el siguiente paso. Detalles en [docs/LAMBDAS-CONSTRUCT.md](docs/LAMBDAS-CONSTRUCT.md).
 ## Despliegue
 
 El despliegue se hace con GitHub Actions (`.github/workflows/deploy.yml`), en push a `main` o manualmente. El workflow asume un rol por OIDC, sin credenciales de larga duración, y ejecuta lint, tipos y pruebas antes de `cdk deploy`. Requiere:

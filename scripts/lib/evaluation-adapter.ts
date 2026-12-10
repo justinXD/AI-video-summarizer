@@ -3,20 +3,20 @@
  * Reutiliza `parseTranscript`, el chunker y `summarizeSegments`, de modo que lo evaluado es
  * exactamente lo que se despliega (prompts, fragmentación y reglas de una pasada vs map-reduce).
  */
-import type { LlmClient } from "../../src/lambdas/summarize-transcript/llm-client";
+import type { LlmClient } from "../../src/lambdas/summarize-transcript/llm-client.ts";
 import {
   createDeadline,
   SUMMARIZER_DEFAULTS,
   summarizeSegments,
   type SummarizerConfig,
-} from "../../src/lambdas/summarize-transcript/summarizer";
+} from "../../src/lambdas/summarize-transcript/summarizer.ts";
 import {
   parseTranscript,
   type TranscribeOutputJson,
   type TranscriptSegment,
-} from "../../src/lambdas/summarize-transcript/transcript-parser";
-import type { CostedUsage, ModelPricing } from "./cost";
-import { CostTrackingLlmClient } from "./cost-tracking-llm-client";
+} from "../../src/lambdas/summarize-transcript/transcript-parser.ts";
+import type { CostedUsage, ModelPricing } from "./cost.ts";
+import { CostTrackingLlmClient } from "./cost-tracking-llm-client.ts";
 
 /** Valores de producción de `lib/config.ts` (CONFIG_DEFAULTS.summarizer). */
 export const PRODUCTION_SINGLE_PASS_MAX_TOKENS = 6_000;

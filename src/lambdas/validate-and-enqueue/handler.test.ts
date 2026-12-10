@@ -2,16 +2,16 @@ import { ConflictException } from "@aws-sdk/client-scheduler";
 import type { S3Event, S3EventRecord } from "aws-lambda";
 import { describe, expect, it, vi } from "vitest";
 
-import { EventBridgeBatchCloseScheduler } from "../../shared/batch-close-scheduler";
-import type { BatchStateRepository } from "../../shared/batch-state-repository";
-import { buildJobName, buildSummaryKey } from "../../shared/naming";
-import type { VideoWorkMessage } from "../../shared/video-work-message";
+import { EventBridgeBatchCloseScheduler } from "../../shared/batch-close-scheduler.ts";
+import type { BatchStateRepository } from "../../shared/batch-state-repository.ts";
+import { buildJobName, buildSummaryKey } from "../../shared/naming.ts";
+import type { VideoWorkMessage } from "../../shared/video-work-message.ts";
 import {
   decodeS3Key,
   processS3Event,
   TransientProcessingError,
   type HandlerDependencies,
-} from "./handler";
+} from "./handler.ts";
 
 const BATCH_ID = "b-20250101T000000Z-abcd";
 const QUIET_PERIOD_SECONDS = 600;

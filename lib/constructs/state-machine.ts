@@ -7,11 +7,11 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import { Construct } from "constructs";
-import type { VideoSummarizerConfig } from "../config";
-import type { Lambdas } from "./lambdas";
-import { LOG_RETENTION } from "./log-retention";
-import type { StorageBuckets } from "./storage-buckets";
-import type { WorkQueues } from "./work-queues";
+import type { VideoSummarizerConfig } from "../config.ts";
+import type { Lambdas } from "./lambdas.ts";
+import { LOG_RETENTION } from "./log-retention.ts";
+import type { StorageBuckets } from "./storage-buckets.ts";
+import type { WorkQueues } from "./work-queues.ts";
 
 /** Seconds between two `GetTranscriptionJob` calls (Requirement 4.3). */
 export const TRANSCRIBE_POLL_INTERVAL_SECONDS = 60;

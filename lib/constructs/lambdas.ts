@@ -7,18 +7,22 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import type * as kms from "aws-cdk-lib/aws-kms";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as destinations from "aws-cdk-lib/aws-lambda-destinations";
-import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import type * as sns from "aws-cdk-lib/aws-sns";
 import { Construct } from "constructs";
-import { buildBedrockInvokeStatements } from "../bedrock-policy";
-import type { VideoSummarizerConfig } from "../config";
-import { LOG_RETENTION } from "./log-retention";
-import type { StorageBuckets } from "./storage-buckets";
-import type { WorkQueues } from "./work-queues";
+import { buildBedrockInvokeStatements } from "../bedrock-policy.ts";
+import type { VideoSummarizerConfig } from "../config.ts";
+import { lambdaHandlerPath, stageLambdaCode } from "./lambda-code.ts";
+import { LOG_RETENTION } from "./log-retention.ts";
+import type { StorageBuckets } from "./storage-buckets.ts";
+import type { WorkQueues } from "./work-queues.ts";
 
-/** Node.js LTS runtime supported by the installed `aws-cdk-lib`. */
-export const LAMBDA_RUNTIME = lambda.Runtime.NODEJS_22_X;
+/**
+ * Node.js 24 runtime. The TypeScript sources run as-is through Node's native type stripping
+ * (no transpilation); see `lambda-code.ts` for the package layout and the syntax restrictions.
+ * `nodejs26.x` is the natural next step once `aws-cdk-lib` exposes it.
+ */
+export const LAMBDA_RUNTIME = lambda.Runtime.NODEJS_24_X;
 
 /** Fixed name of `CheckQueueDrained`; see {@link buildCheckQueueDrainedArn}. */
 export const CHECK_QUEUE_DRAINED_FUNCTION_NAME = "video-summarizer-check-queue-drained";
@@ -32,8 +36,13 @@ const SMALL_FUNCTION_MEMORY_MB = 256;
 /** Asynchronous retries of `ValidateAndEnqueue` before the event goes to `validatorDlq`. */
 export const VALIDATE_ASYNC_RETRY_ATTEMPTS = 2;
 
-const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
-const HANDLERS_DIR = path.join(PROJECT_ROOT, "src", "lambdas");
+const PROJECT_ROOT = path.resolve(import.meta.dirname, "..", "..");
+/** Directory names under `src/lambdas`, one per function (each gets a generated shim). */
+export const LAMBDA_FUNCTION_DIRECTORIES = [
+  "validate-and-enqueue",
+  "summarize-transcript",
+  "check-queue-drained",
+] as const;
 const TRANSCRIPTS_KEY_PATTERN = "transcripts/*";
 const SUMMARIES_KEY_PATTERN = "summaries/*";
 
@@ -77,14 +86,15 @@ export interface LambdasProps {
 /**
  * The three Lambda functions (`ValidateAndEnqueue`, `SummarizeTranscript`,
  * `CheckQueueDrained`), each with its own least-privilege role, explicit log group
- * (retention `LOG_RETENTION`), esbuild bundling and environment taken from the config.
+ * (retention `LOG_RETENTION`), a shared TypeScript code asset (no bundling) and environment taken from the config.
  *
  * Event wiring (S3 notification, state machine) is done by later tasks.
  */
 export class Lambdas extends Construct {
-  public readonly validateAndEnqueue: nodejs.NodejsFunction;
-  public readonly summarizeTranscript: nodejs.NodejsFunction;
-  public readonly checkQueueDrained: nodejs.NodejsFunction;
+  public readonly validateAndEnqueue: lambda.Function;
+  public readonly summarizeTranscript: lambda.Function;
+  public readonly checkQueueDrained: lambda.Function;
+  private readonly code: lambda.Code;
   /** Same value as `buildCheckQueueDrainedArn`, for the Scheduler role and state machine. */
   public readonly checkQueueDrainedArn: string;
 
@@ -95,13 +105,14 @@ export class Lambdas extends Construct {
    */
   constructor(scope: Construct, id: string, props: LambdasProps) {
     super(scope, id);
+    this.code = lambda.Code.fromAsset(stageLambdaCode(PROJECT_ROOT, LAMBDA_FUNCTION_DIRECTORIES));
     this.checkQueueDrainedArn = buildCheckQueueDrainedArn(this);
     this.validateAndEnqueue = this.createValidateAndEnqueue(props);
     this.summarizeTranscript = this.createSummarizeTranscript(props);
     this.checkQueueDrained = this.createCheckQueueDrained(props);
   }
 
-  private createValidateAndEnqueue(props: LambdasProps): nodejs.NodejsFunction {
+  private createValidateAndEnqueue(props: LambdasProps): lambda.Function {
     const { config, buckets, queues, batchStateTable, scheduler } = props;
     const { role, logGroup } = this.createRole("ValidateAndEnqueue", props.encryptionKey);
     role.addToPolicy(
@@ -131,7 +142,7 @@ export class Lambdas extends Construct {
     this.allowTable(role, batchStateTable, ["GetItem", "Query", "PutItem", "UpdateItem"]);
     this.allowScheduling(role, scheduler);
 
-    return new nodejs.NodejsFunction(this, "ValidateAndEnqueue", {
+    return new lambda.Function(this, "ValidateAndEnqueue", {
       ...this.commonProps("validate-and-enqueue", role, logGroup),
       timeout: VALIDATE_TIMEOUT,
       memorySize: SMALL_FUNCTION_MEMORY_MB,
@@ -151,7 +162,7 @@ export class Lambdas extends Construct {
     });
   }
 
-  private createSummarizeTranscript(props: LambdasProps): nodejs.NodejsFunction {
+  private createSummarizeTranscript(props: LambdasProps): lambda.Function {
     const { config, buckets } = props;
     const { role, logGroup } = this.createRole("SummarizeTranscript", props.encryptionKey);
     role.addToPolicy(
@@ -178,7 +189,7 @@ export class Lambdas extends Construct {
       role.addToPolicy(iam.PolicyStatement.fromJson(statement));
     }
 
-    return new nodejs.NodejsFunction(this, "SummarizeTranscript", {
+    return new lambda.Function(this, "SummarizeTranscript", {
       ...this.commonProps("summarize-transcript", role, logGroup),
       timeout: SUMMARIZE_TIMEOUT,
       memorySize: SUMMARIZE_MEMORY_MB,
@@ -196,7 +207,7 @@ export class Lambdas extends Construct {
     });
   }
 
-  private createCheckQueueDrained(props: LambdasProps): nodejs.NodejsFunction {
+  private createCheckQueueDrained(props: LambdasProps): lambda.Function {
     const { config, queues, batchStateTable, notificationTopic, scheduler } = props;
     const { role, logGroup } = this.createRole("CheckQueueDrained", props.encryptionKey);
     role.addToPolicy(
@@ -214,7 +225,7 @@ export class Lambdas extends Construct {
     );
     this.allowScheduling(role, scheduler);
 
-    return new nodejs.NodejsFunction(this, "CheckQueueDrained", {
+    return new lambda.Function(this, "CheckQueueDrained", {
       ...this.commonProps("check-queue-drained", role, logGroup),
       functionName: CHECK_QUEUE_DRAINED_FUNCTION_NAME,
       timeout: CHECK_TIMEOUT,
@@ -279,27 +290,22 @@ export class Lambdas extends Construct {
     );
   }
 
+  /**
+   * Properties shared by the three functions. All of them use the same staged code asset
+   * (sources + generated `index.mjs` shims) and differ only in the handler path.
+   */
   private commonProps(
-    directory: string,
+    directory: (typeof LAMBDA_FUNCTION_DIRECTORIES)[number],
     role: iam.IRole,
     logGroup: logs.ILogGroup,
-  ): nodejs.NodejsFunctionProps {
+  ): lambda.FunctionProps {
     return {
-      entry: path.join(HANDLERS_DIR, directory, "handler.ts"),
-      handler: "handler",
-      projectRoot: PROJECT_ROOT,
-      depsLockFilePath: path.join(PROJECT_ROOT, "package-lock.json"),
+      code: this.code,
+      handler: lambdaHandlerPath(directory),
       runtime: LAMBDA_RUNTIME,
       architecture: lambda.Architecture.ARM_64,
       role,
       logGroup,
-      bundling: {
-        minify: true,
-        sourceMap: true,
-        target: "node22",
-        // Prefer the locally installed esbuild; Docker is never required.
-        forceDockerBundling: false,
-      },
     };
   }
 }

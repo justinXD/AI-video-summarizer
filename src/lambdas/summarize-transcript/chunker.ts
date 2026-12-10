@@ -3,7 +3,7 @@
  * con estimación de tokens sin dependencias externas.
  */
 
-import type { TranscriptSegment } from "./transcript-parser";
+import type { TranscriptSegment } from "./transcript-parser.ts";
 
 /** Fragmento contiguo de la transcripción listo para enviarse al modelo. */
 export interface TranscriptChunk {

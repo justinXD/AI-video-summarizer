@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chunkSegments, estimateTokens } from "./chunker";
-import type { TranscriptSegment } from "./transcript-parser";
+import { chunkSegments, estimateTokens } from "./chunker.ts";
+import type { TranscriptSegment } from "./transcript-parser.ts";
 
 const makeSegments = (count: number, textLength = 60): TranscriptSegment[] =>
   Array.from({ length: count }, (_, i) => ({ startSeconds: i * 5, text: "x".repeat(textLength) }));

@@ -1,7 +1,7 @@
 /**
  * Cálculo de costo de Bedrock para la evaluación local de modelos. Funciones puras.
  */
-import type { LlmUsage } from "../../src/lambdas/summarize-transcript/llm-client";
+import type { LlmUsage } from "../../src/lambdas/summarize-transcript/llm-client.ts";
 
 const TOKENS_PER_MILLION = 1_000_000;
 

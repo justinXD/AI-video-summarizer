@@ -53,9 +53,11 @@ export class InvalidMessageError extends AppError {
 export class ConfigValidationError extends AppError {
   readonly retryable = false;
 
+  readonly issues: readonly string[];
   /** @param issues Descripciones de los problemas de configuración encontrados. */
-  constructor(readonly issues: readonly string[]) {
+  constructor(issues: readonly string[]) {
     super(`Invalid configuration: ${issues.join("; ")}`);
+    this.issues = issues;
   }
 }
 

@@ -5,7 +5,7 @@ import type * as kms from "aws-cdk-lib/aws-kms";
 import * as scheduler from "aws-cdk-lib/aws-scheduler";
 import type * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
-import { buildCheckQueueDrainedArn } from "./lambdas";
+import { buildCheckQueueDrainedArn } from "./lambdas.ts";
 
 /** Name of the schedule group that holds every one-time batch-close schedule. */
 export const BATCH_CLOSE_SCHEDULE_GROUP_NAME = "video-summarizer-batch-close";

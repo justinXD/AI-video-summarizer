@@ -6,7 +6,7 @@ import type * as kms from "aws-cdk-lib/aws-kms";
 import * as pipes from "aws-cdk-lib/aws-pipes";
 import type * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import { Construct } from "constructs";
-import type { WorkQueues } from "./work-queues";
+import type { WorkQueues } from "./work-queues.ts";
 
 /** One message per execution: each video has its own state machine run (Requirement 4.1). */
 export const PIPE_BATCH_SIZE = 1;

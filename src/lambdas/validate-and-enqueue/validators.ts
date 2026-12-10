@@ -2,8 +2,8 @@
  * Validaciones puras de un objeto subido al bucket de origen (Requirements 1.2 a 1.7).
  * No realizan I/O: el llamador aporta la clave, el tamaño y los primeros bytes leídos.
  */
-import type { RejectReason } from "../../shared/statuses";
-import { MAX_VIDEO_SIZE_BYTES } from "../../shared/video-work-message";
+import type { RejectReason } from "../../shared/statuses.ts";
+import { MAX_VIDEO_SIZE_BYTES } from "../../shared/video-work-message.ts";
 
 /** Longitud máxima de la clave, incluida la extensión. */
 const MAX_KEY_LENGTH = 900;

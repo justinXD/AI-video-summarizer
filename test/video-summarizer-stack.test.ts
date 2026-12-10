@@ -1,8 +1,8 @@
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { resolveConfig } from "../lib/config";
-import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack";
+import { resolveConfig } from "../lib/config.ts";
+import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack.ts";
 
 function synthesize(): Template {
   const app = new cdk.App();

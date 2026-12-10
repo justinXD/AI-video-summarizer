@@ -5,8 +5,8 @@
 import { GetQueueAttributesCommand, type SQSClient } from "@aws-sdk/client-sqs";
 import { PublishCommand, type SNSClient } from "@aws-sdk/client-sns";
 
-import type { CompletionMessage } from "./completion-report.js";
-import type { CompletionNotifier, QueueDepth, QueueDepthReader } from "./service.js";
+import type { CompletionMessage } from "./completion-report.ts";
+import type { CompletionNotifier, QueueDepth, QueueDepthReader } from "./service.ts";
 
 const QUEUE_ATTRIBUTES = [
   "ApproximateNumberOfMessages",
@@ -16,7 +16,10 @@ const QUEUE_ATTRIBUTES = [
 
 /** Lee los tres contadores de mensajes con `GetQueueAttributes`. */
 export class SqsQueueDepthReader implements QueueDepthReader {
-  constructor(private readonly client: Pick<SQSClient, "send">) {}
+  private readonly client: Pick<SQSClient, "send">;
+  constructor(client: Pick<SQSClient, "send">) {
+    this.client = client;
+  }
 
   /** @throws Error si SQS falla o devuelve un contador ausente o no numérico. */
   async getDepth(queueUrl: string): Promise<QueueDepth> {
@@ -43,10 +46,12 @@ function readCounter(attributes: Record<string, string>, name: string): number {
 
 /** Publica el mensaje de finalización en el topic de notificaciones. */
 export class SnsCompletionNotifier implements CompletionNotifier {
-  constructor(
-    private readonly client: Pick<SNSClient, "send">,
-    private readonly topicArn: string,
-  ) {}
+  private readonly client: Pick<SNSClient, "send">;
+  private readonly topicArn: string;
+  constructor(client: Pick<SNSClient, "send">, topicArn: string) {
+    this.client = client;
+    this.topicArn = topicArn;
+  }
 
   /** @throws Error propagado del SDK si `Publish` falla. */
   async publish(message: CompletionMessage): Promise<void> {

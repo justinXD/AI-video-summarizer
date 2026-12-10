@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
   EventBridgeBatchCloseScheduler,
   type EventBridgeBatchCloseSchedulerConfig,
-} from "./batch-close-scheduler";
+} from "./batch-close-scheduler.ts";
 
 const MIN_RUNS = 100;
 const FIXED_NOW = new Date("2025-01-01T00:00:00.000Z");

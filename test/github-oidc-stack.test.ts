@@ -1,7 +1,7 @@
 import * as cdk from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { GithubOidcStack, type GithubOidcStackProps } from "../bootstrap/github-oidc-stack.js";
+import { GithubOidcStack, type GithubOidcStackProps } from "../bootstrap/github-oidc-stack.ts";
 
 const ENV = { account: "123456789012", region: "us-east-1" };
 const BASE: GithubOidcStackProps = {

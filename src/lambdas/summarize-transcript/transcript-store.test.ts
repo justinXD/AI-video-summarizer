@@ -1,7 +1,7 @@
-import { GetObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { type GetObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
-import { InvalidTranscriptError } from "../../shared/errors";
-import { S3TranscriptStore } from "./transcript-store";
+import { InvalidTranscriptError } from "../../shared/errors.ts";
+import { S3TranscriptStore } from "./transcript-store.ts";
 
 function fakeS3(body: string | undefined) {
   const inputs: unknown[] = [];

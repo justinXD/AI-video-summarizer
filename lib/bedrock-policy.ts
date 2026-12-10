@@ -1,6 +1,6 @@
 /** Sentencias IAM de Bedrock para perfiles de inferencia entre regiones. */
 
-import { ConfigValidationError } from "../src/shared/errors";
+import { ConfigValidationError } from "../src/shared/errors.ts";
 
 /**
  * Generador de sentencias IAM de Bedrock para perfiles de inferencia entre regiones.

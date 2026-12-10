@@ -3,10 +3,10 @@
  * y `BATCH_CHECK`, decisión de verificación diferida y métricas. No conoce AWS ni
  * variables de entorno: recibe sus dependencias por inyección.
  */
-import type { Logger } from "../../shared/logger.js";
-import type { MetricsEmitter } from "../../shared/metrics.js";
-import type { CheckInput, CheckOutput } from "./check-input.js";
-import type { BatchEvaluation, CheckResult, PendingWork } from "./service.js";
+import type { Logger } from "../../shared/logger.ts";
+import type { MetricsEmitter } from "../../shared/metrics.ts";
+import type { CheckInput, CheckOutput } from "./check-input.ts";
+import type { BatchEvaluation, CheckResult, PendingWork } from "./service.ts";
 
 /** Subconjunto de `CheckQueueDrainedService` que usa el orquestador. */
 export interface CheckService {

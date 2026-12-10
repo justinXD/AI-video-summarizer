@@ -16,11 +16,11 @@ import type {
   BatchStateRepository,
   FinalizeResult,
   StatusCounts,
-} from "../../shared/batch-state-repository.js";
-import { createLogger } from "../../shared/logger.js";
-import type { BatchStatus, VideoStatus } from "../../shared/statuses.js";
-import { checkQueueDrained } from "./orchestrator.js";
-import { CheckQueueDrainedService, type CompletionNotifier } from "./service.js";
+} from "../../shared/batch-state-repository.ts";
+import { createLogger } from "../../shared/logger.ts";
+import type { BatchStatus, VideoStatus } from "../../shared/statuses.ts";
+import { checkQueueDrained } from "./orchestrator.ts";
+import { CheckQueueDrainedService, type CompletionNotifier } from "./service.ts";
 
 const BATCH_ID = "batch-1";
 const QUEUE_URL = "https://sqs.example/queue";
@@ -35,7 +35,10 @@ type TerminalWithoutExecution = Extract<VideoStatus, "SKIPPED" | "REJECTED">;
 class InMemoryRepository implements BatchStateRepository {
   status: BatchStatus = "OPEN";
 
-  constructor(private readonly videoStatuses: readonly TerminalWithoutExecution[]) {}
+  private readonly videoStatuses: readonly TerminalWithoutExecution[];
+  constructor(videoStatuses: readonly TerminalWithoutExecution[]) {
+    this.videoStatuses = videoStatuses;
+  }
 
   openOrGetBatch(): Promise<string> {
     return Promise.resolve(BATCH_ID);

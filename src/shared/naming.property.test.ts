@@ -6,7 +6,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { buildJobName, buildSummaryKey, SUMMARY_PREFIX } from "./naming.js";
+import { buildJobName, buildSummaryKey, SUMMARY_PREFIX } from "./naming.ts";
 
 const NUM_RUNS = 100;
 

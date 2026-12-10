@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, it } from "vitest";
-import { buildSummaryKey } from "../../shared/naming";
-import { MAX_VIDEO_SIZE_BYTES } from "../../shared/video-work-message";
-import { validateObject, type SourceObject } from "./service";
+import { buildSummaryKey } from "../../shared/naming.ts";
+import { MAX_VIDEO_SIZE_BYTES } from "../../shared/video-work-message.ts";
+import { validateObject, type SourceObject } from "./service.ts";
 
 /**
  * Feature: video-seminar-summarizer, Property 12: No regeneración de resúmenes existentes.

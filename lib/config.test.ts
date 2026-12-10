@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ConfigValidationError } from "../src/shared/errors";
-import { CONFIG_DEFAULTS, DEFAULT_MODEL_ID, resolveConfig } from "./config";
+import { ConfigValidationError } from "../src/shared/errors.ts";
+import { CONFIG_DEFAULTS, DEFAULT_MODEL_ID, resolveConfig } from "./config.ts";
 
 describe("resolveConfig", () => {
   it("applies defaults when the context is empty", () => {

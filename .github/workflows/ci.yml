@@ -25,7 +25,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Setup Python
@@ -47,6 +47,9 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Lambda TypeScript under Node type stripping
+        run: npm run check:lambda-ts
 
       # cdk-nag (AwsSolutionsChecks) se aplica dentro de la app, por lo que el synth falla si hay hallazgos sin suprimir.
       - name: CDK synth (incluye cdk-nag)

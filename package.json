@@ -4,8 +4,9 @@
   "private": true,
   "description": "Flujo serverless en AWS que resume seminarios en video (MP4) a Markdown.",
   "license": "MIT",
+  "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
     "build": "tsc --noEmit",
@@ -15,6 +16,7 @@
     "test": "vitest run",
     "synth": "cdk synth",
     "cdk": "cdk",
+    "check:lambda-ts": "node scripts/check-lambda-ts.ts",
     "lint:cfn": "cfn-lint \"cdk.out/*.template.json\""
   },
   "dependencies": {
@@ -34,7 +36,6 @@
     "@types/node": "^26.6.11",
     "aws-cdk": "^2.1149.0",
     "cdk-nag": "^2.38.2",
-    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "fast-check": "^4.11.0",

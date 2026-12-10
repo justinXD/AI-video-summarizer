@@ -9,16 +9,16 @@ import type {
   BatchMeta,
   BatchStateRepository,
   StatusCounts,
-} from "../../shared/batch-state-repository.js";
-import { createLogger } from "../../shared/logger.js";
-import type { BatchStatus, VideoStatus } from "../../shared/statuses.js";
+} from "../../shared/batch-state-repository.ts";
+import { createLogger } from "../../shared/logger.ts";
+import type { BatchStatus, VideoStatus } from "../../shared/statuses.ts";
 import {
   parseCheckInput,
   type BatchCheckInput,
   type VideoResultCheckInput,
-} from "./check-input.js";
-import { checkQueueDrained } from "./orchestrator.js";
-import { CheckQueueDrainedService, type CompletionNotifier, type QueueDepth } from "./service.js";
+} from "./check-input.ts";
+import { checkQueueDrained } from "./orchestrator.ts";
+import { CheckQueueDrainedService, type CompletionNotifier, type QueueDepth } from "./service.ts";
 
 const BATCH_ID = "batch-1";
 const QUEUE_URL = "https://sqs.example/queue";

@@ -77,7 +77,7 @@ El despliegue normal lo hace GitHub Actions (`.github/workflows/deploy.yml`) al 
 
 ### 2.2 Qué hace `deploy.yml`
 
-Un solo despliegue a la vez (`concurrency: deploy`, sin cancelar el que está en curso). En el job `deploy` (Environment `deploy`, 45 minutos de límite) ejecuta, en orden: `npm ci`, `npm run lint`, `npm run build`, `npm test`, asume el rol por OIDC (región `us-east-1`) y corre:
+Un solo despliegue a la vez (`concurrency: deploy`, sin cancelar el que está en curso). En el job `deploy` (Environment `deploy`, 45 minutos de límite) ejecuta, en orden: `npm ci`, `npm run lint`, `npm run build`, `npm test`, `npm run check:lambda-ts`, asume el rol por OIDC (región `us-east-1`) y corre:
 
 ```sh
 npx cdk deploy --require-approval never
@@ -85,6 +85,7 @@ npx cdk deploy --require-approval never
 
 Los permisos del workflow son `id-token: write` y `contents: read`. No hay credenciales de larga duración.
 
+Las Lambdas se despliegan como TypeScript (runtime `nodejs24.x`, type stripping nativo de Node 24, shim `index.mjs` generado). `cdk synth`/`deploy` crean el paquete en `.lambda-staging/code/` (git-ignorado). Si `npm run check:lambda-ts` falla, hay sintaxis no borrable (`enum`, `namespace`, *parameter properties*), un import relativo sin `.ts` o un import de tipo sin `import type`. Sin source maps, los stack traces de CloudWatch apuntan directamente a las líneas de los `.ts`.
 ### 2.3 Despliegue manual desde una estación
 
 Requiere credenciales con permisos sobre los roles de CDK:

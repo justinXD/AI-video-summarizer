@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createLogger, REDACTED, toErrorName, UNKNOWN_ERROR_NAME } from "./logger.js";
+import { createLogger, REDACTED, toErrorName, UNKNOWN_ERROR_NAME } from "./logger.ts";
 
 function capture() {
   const lines: string[] = [];

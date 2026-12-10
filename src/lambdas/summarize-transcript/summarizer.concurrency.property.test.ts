@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { describe, it } from "vitest";
-import type { TranscriptChunk } from "./chunker";
-import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client";
-import { summarize, type Deadline, type SummarizerConfig } from "./summarizer";
+import type { TranscriptChunk } from "./chunker.ts";
+import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client.ts";
+import { summarize, type Deadline, type SummarizerConfig } from "./summarizer.ts";
 
 /**
  * Feature: video-seminar-summarizer, Property 7: Acotación de concurrencia
@@ -23,7 +23,10 @@ class ConcurrencyProbeClient implements LlmClient {
   private maxInFlightMapCalls = 0;
   private mapCalls = 0;
 
-  constructor(private readonly delaysMs: readonly number[]) {}
+  private readonly delaysMs: readonly number[];
+  constructor(delaysMs: readonly number[]) {
+    this.delaysMs = delaysMs;
+  }
 
   get maxObservedMapConcurrency(): number {
     return this.maxInFlightMapCalls;

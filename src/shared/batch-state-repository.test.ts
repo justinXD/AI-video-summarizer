@@ -7,7 +7,7 @@ import { TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { describe, expect, it } from "vitest";
 
-import { BatchStateError, DynamoBatchStateRepository } from "./batch-state-repository.js";
+import { BatchStateError, DynamoBatchStateRepository } from "./batch-state-repository.ts";
 
 type Item = Record<string, unknown>;
 type Values = Record<string, unknown>;

@@ -8,26 +8,28 @@ import type {
   LlmClient,
   LlmRequest,
   LlmResponse,
-} from "../../src/lambdas/summarize-transcript/llm-client";
+} from "../../src/lambdas/summarize-transcript/llm-client.ts";
 import {
   addCostedUsage,
   calculateCost,
   ZERO_COSTED_USAGE,
   type CostedUsage,
   type ModelPricing,
-} from "./cost";
+} from "./cost.ts";
 
 export class CostTrackingLlmClient implements LlmClient {
   private total: CostedUsage = ZERO_COSTED_USAGE;
 
+  private readonly inner: LlmClient;
+  private readonly pricingByModelId: ReadonlyMap<string, ModelPricing>;
   /**
    * @param inner Cliente real (p. ej. `AnthropicMessagesClient`).
    * @param pricingByModelId Precio por `modelId`; un modelo ausente es un error de configuración.
    */
-  constructor(
-    private readonly inner: LlmClient,
-    private readonly pricingByModelId: ReadonlyMap<string, ModelPricing>,
-  ) {}
+  constructor(inner: LlmClient, pricingByModelId: ReadonlyMap<string, ModelPricing>) {
+    this.inner = inner;
+    this.pricingByModelId = pricingByModelId;
+  }
 
   /** @throws Error si no hay precio configurado para `request.modelId`. */
   async complete(request: LlmRequest): Promise<LlmResponse> {

@@ -1,8 +1,8 @@
 /** Lectura de la transcripción intermedia desde S3. */
 
 import { GetObjectCommand, type S3Client } from "@aws-sdk/client-s3";
-import { InvalidTranscriptError } from "../../shared/errors";
-import type { TranscribeOutputJson } from "./transcript-parser";
+import { InvalidTranscriptError } from "../../shared/errors.ts";
+import type { TranscribeOutputJson } from "./transcript-parser.ts";
 
 /** Puerto de lectura de la transcripción intermedia. */
 export interface TranscriptStore {
@@ -17,10 +17,12 @@ export interface TranscriptStore {
 
 /** Adaptador S3 de {@link TranscriptStore} sobre el bucket intermedio. */
 export class S3TranscriptStore implements TranscriptStore {
-  constructor(
-    private readonly s3: Pick<S3Client, "send">,
-    private readonly bucket: string,
-  ) {}
+  private readonly s3: Pick<S3Client, "send">;
+  private readonly bucket: string;
+  constructor(s3: Pick<S3Client, "send">, bucket: string) {
+    this.s3 = s3;
+    this.bucket = bucket;
+  }
 
   /**
    * Descarga y parsea el JSON de Transcribe.

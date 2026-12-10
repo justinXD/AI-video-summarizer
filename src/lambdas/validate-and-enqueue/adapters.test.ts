@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { VideoWorkMessage } from "../../shared/video-work-message";
-import { S3ObjectInspector, S3SummaryRepository, SqsWorkQueue } from "./adapters";
+import type { VideoWorkMessage } from "../../shared/video-work-message.ts";
+import { S3ObjectInspector, S3SummaryRepository, SqsWorkQueue } from "./adapters.ts";
 
 type Sent = { constructor: { name: string }; input: Record<string, unknown> };
 

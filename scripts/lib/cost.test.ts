@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCostedUsage, calculateCost, ZERO_COSTED_USAGE } from "./cost";
+import { addCostedUsage, calculateCost, ZERO_COSTED_USAGE } from "./cost.ts";
 
 const PRICING = { inputPerMillion: 3, outputPerMillion: 15 };
 

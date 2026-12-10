@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { DeadlineExceededError, ModelResponseError, ThrottledError } from "../../shared/errors";
-import type { TranscriptChunk } from "./chunker";
-import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client";
+import { DeadlineExceededError, ModelResponseError, ThrottledError } from "../../shared/errors.ts";
+import type { TranscriptChunk } from "./chunker.ts";
+import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client.ts";
 import {
   createDeadline,
   summarize,
   summarizeSegments,
   type Deadline,
   type SummarizerConfig,
-} from "./summarizer";
-import type { TranscriptSegment } from "./transcript-parser";
+} from "./summarizer.ts";
+import type { TranscriptSegment } from "./transcript-parser.ts";
 
 const config: SummarizerConfig = {
   singlePassMaxTokens: 1_000,
@@ -38,11 +38,13 @@ const isMap = (request: LlmRequest): boolean => request.userPrompt.includes("Tom
 class FakeLlm implements LlmClient {
   readonly requests: LlmRequest[] = [];
 
+  private readonly respond: (request: LlmRequest, callNumber: number) => Promise<LlmResponse>;
   constructor(
-    private readonly respond: (request: LlmRequest, callNumber: number) => Promise<LlmResponse> = (
-      request,
-    ) => Promise.resolve(response(isMap(request) ? "notas" : FINAL_MARKDOWN)),
-  ) {}
+    respond: (request: LlmRequest, callNumber: number) => Promise<LlmResponse> = (request) =>
+      Promise.resolve(response(isMap(request) ? "notas" : FINAL_MARKDOWN)),
+  ) {
+    this.respond = respond;
+  }
 
   complete(request: LlmRequest): Promise<LlmResponse> {
     this.requests.push(request);

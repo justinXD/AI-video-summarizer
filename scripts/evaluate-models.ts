@@ -22,7 +22,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
-import { AnthropicMessagesClient } from "../src/lambdas/summarize-transcript/anthropic-messages-client";
+import { AnthropicMessagesClient } from "../src/lambdas/summarize-transcript/anthropic-messages-client.ts";
 import {
   DEFAULT_CHUNKING,
   parseTranscribeFile,
@@ -30,8 +30,8 @@ import {
   type ChunkingOptions,
   type EvaluationConfig,
   type ModelSpec,
-} from "./lib/evaluation-adapter";
-import type { ModelPricing } from "./lib/cost";
+} from "./lib/evaluation-adapter.ts";
+import type { ModelPricing } from "./lib/cost.ts";
 
 // ---------------------------------------------------------------------------
 // Constantes

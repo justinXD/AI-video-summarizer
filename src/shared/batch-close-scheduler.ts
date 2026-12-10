@@ -72,11 +72,18 @@ export function formatAtExpression(runAt: Date): string {
 
 /** Programador de verificaciones diferidas sobre EventBridge Scheduler (disparo único). */
 export class EventBridgeBatchCloseScheduler implements BatchCloseScheduler {
+  private readonly client: Pick<SchedulerClient, "send">;
+  private readonly config: EventBridgeBatchCloseSchedulerConfig;
+  private readonly now: () => Date;
   constructor(
-    private readonly client: Pick<SchedulerClient, "send">,
-    private readonly config: EventBridgeBatchCloseSchedulerConfig,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    client: Pick<SchedulerClient, "send">,
+    config: EventBridgeBatchCloseSchedulerConfig,
+    now: () => Date = () => new Date(),
+  ) {
+    this.client = client;
+    this.config = config;
+    this.now = now;
+  }
 
   /**
    * Crea o reemplaza la programación única de verificación.

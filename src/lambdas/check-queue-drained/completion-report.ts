@@ -5,7 +5,7 @@
  * marcas de tiempo. Nunca incluye nombres de archivo, claves de objeto ni contenido
  * (Requirements 9.2 y 12.4): los tipos de entrada no tienen dónde llevarlos.
  */
-import type { StatusCounts } from "../../shared/batch-state-repository.js";
+import type { StatusCounts } from "../../shared/batch-state-repository.ts";
 
 /** Reporte enviado al topic de notificaciones cuando un lote termina. */
 export interface CompletionReport {

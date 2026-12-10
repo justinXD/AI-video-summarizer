@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildJobName, buildSummaryKey, SUMMARY_PREFIX } from "./naming";
+import { buildJobName, buildSummaryKey, SUMMARY_PREFIX } from "./naming.ts";
 
 describe("buildJobName", () => {
   it("matches the required format and is deterministic", () => {

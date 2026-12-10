@@ -105,13 +105,13 @@ function suppressQueues(stack: Stack): void {
 
 function suppressLambdas(stack: Stack): void {
   const runtimeReason =
-    "Node.js 22 is a currently supported LTS runtime and is the version the code is built and " +
-    "tested against (esbuild target and CI). Moving to a newer runtime is a separate change " +
-    "that must be validated with the full test suite.";
+    "nodejs24.x is a supported LTS runtime; AwsSolutions-L1 flags it only because the installed " +
+    "aws-cdk-lib also defines nodejs26.x. The code runs as TypeScript through Node's native type " +
+    "stripping and was verified on nodejs24.x in the target account. Moving to nodejs26.x is a " +
+    "separate change that must be validated the same way.";
   for (const fn of ["ValidateAndEnqueue", "SummarizeTranscript", "CheckQueueDrained"]) {
     suppress(stack, `Lambdas/${fn}/Resource`, [{ id: "AwsSolutions-L1", reason: runtimeReason }]);
   }
-
   suppress(stack, "Lambdas/ValidateAndEnqueueRole/DefaultPolicy/Resource", [
     {
       id: "AwsSolutions-IAM5",

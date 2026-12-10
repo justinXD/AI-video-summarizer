@@ -4,16 +4,16 @@ import { Stack, type StackProps } from "aws-cdk-lib";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3n from "aws-cdk-lib/aws-s3-notifications";
 import type { Construct } from "constructs";
-import type { VideoSummarizerConfig } from "./config";
-import { BatchCloseScheduling } from "./constructs/batch-close-scheduling";
-import { BatchStateTable } from "./constructs/batch-state-table";
-import { EncryptionKey } from "./constructs/encryption-key";
-import { Lambdas } from "./constructs/lambdas";
-import { Notifications } from "./constructs/notifications";
-import { QueuePipe } from "./constructs/queue-pipe";
-import { VideoStateMachine } from "./constructs/state-machine";
-import { StorageBuckets } from "./constructs/storage-buckets";
-import { WorkQueues } from "./constructs/work-queues";
+import type { VideoSummarizerConfig } from "./config.ts";
+import { BatchCloseScheduling } from "./constructs/batch-close-scheduling.ts";
+import { BatchStateTable } from "./constructs/batch-state-table.ts";
+import { EncryptionKey } from "./constructs/encryption-key.ts";
+import { Lambdas } from "./constructs/lambdas.ts";
+import { Notifications } from "./constructs/notifications.ts";
+import { QueuePipe } from "./constructs/queue-pipe.ts";
+import { VideoStateMachine } from "./constructs/state-machine.ts";
+import { StorageBuckets } from "./constructs/storage-buckets.ts";
+import { WorkQueues } from "./constructs/work-queues.ts";
 
 /** Logical name of the single stack: no stage and no suffix (Requirement 14.1). */
 export const STACK_NAME = "VideoSummarizerStack";

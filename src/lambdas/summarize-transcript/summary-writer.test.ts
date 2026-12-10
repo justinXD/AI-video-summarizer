@@ -1,7 +1,7 @@
-import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { type PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
-import { formatSummaryDocument, type SummaryMetadata } from "./summary-formatter";
-import { S3SummaryWriter } from "./summary-writer";
+import { formatSummaryDocument, type SummaryMetadata } from "./summary-formatter.ts";
+import { S3SummaryWriter } from "./summary-writer.ts";
 
 const metadata: SummaryMetadata = {
   sourceKey: 'seminarios/charla "1".mp4',

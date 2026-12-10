@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMetricsEmitter, METRICS_NAMESPACE } from "./metrics.js";
+import { createMetricsEmitter, METRICS_NAMESPACE } from "./metrics.ts";
 
 function capture() {
   const lines: string[] = [];

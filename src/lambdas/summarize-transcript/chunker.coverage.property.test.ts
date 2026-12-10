@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, it } from "vitest";
-import { chunkSegments } from "./chunker";
-import type { TranscriptSegment } from "./transcript-parser";
+import { chunkSegments } from "./chunker.ts";
+import type { TranscriptSegment } from "./transcript-parser.ts";
 
 /**
  * Feature: video-seminar-summarizer, Property 5: Cobertura del fragmentado

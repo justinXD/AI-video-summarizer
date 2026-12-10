@@ -8,7 +8,7 @@ import type * as kms from "aws-cdk-lib/aws-kms";
 import * as sns from "aws-cdk-lib/aws-sns";
 import type * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
-import { METRICS_NAMESPACE } from "../../src/shared/metrics";
+import { METRICS_NAMESPACE } from "../../src/shared/metrics.ts";
 
 const ALARM_PERIOD = Duration.minutes(1);
 const ALARM_SUBJECT_PREFIX = "[Video Summarizer] Fallas en procesamiento";

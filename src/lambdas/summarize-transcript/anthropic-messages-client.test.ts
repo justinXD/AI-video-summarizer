@@ -1,8 +1,8 @@
 import { InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
 import { describe, expect, it, vi } from "vitest";
-import { ModelResponseError, ThrottledError } from "../../shared/errors";
-import { AnthropicMessagesClient } from "./anthropic-messages-client";
-import type { LlmRequest } from "./llm-client";
+import { ModelResponseError, ThrottledError } from "../../shared/errors.ts";
+import { AnthropicMessagesClient } from "./anthropic-messages-client.ts";
+import type { LlmRequest } from "./llm-client.ts";
 
 const request: LlmRequest = {
   modelId: "us.anthropic.claude-haiku-4-5-20251001-v1:0",

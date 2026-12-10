@@ -24,10 +24,15 @@ const DIMENSION_PART = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /** Emite métricas en formato EMF por la salida estándar. Valida nombres de dimensión. */
 export class MetricsEmitter {
+  private readonly sink: MetricSink;
+  private readonly now: () => number;
   constructor(
-    private readonly sink: MetricSink = (line) => process.stdout.write(`${line}\n`),
-    private readonly now: () => number = Date.now,
-  ) {}
+    sink: MetricSink = (line) => process.stdout.write(`${line}\n`),
+    now: () => number = Date.now,
+  ) {
+    this.sink = sink;
+    this.now = now;
+  }
 
   /**
    * Emite una métrica.

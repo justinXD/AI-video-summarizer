@@ -1,5 +1,5 @@
 /** Pruebas unitarias de `EventBridgeBatchCloseScheduler` con un cliente de Scheduler falso. */
-import { ConflictException, CreateScheduleCommand } from "@aws-sdk/client-scheduler";
+import { ConflictException, type CreateScheduleCommand } from "@aws-sdk/client-scheduler";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +8,7 @@ import {
   buildScheduleName,
   formatAtExpression,
   type EventBridgeBatchCloseSchedulerConfig,
-} from "./batch-close-scheduler.js";
+} from "./batch-close-scheduler.ts";
 
 const NOW = new Date("2025-01-01T10:00:00.000Z");
 const MAX_RECHECKS = 6;

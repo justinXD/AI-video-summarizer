@@ -7,21 +7,21 @@
  * el error para que Step Functions reintente. Los modos de invocación, las
  * decisiones de reintento y las métricas pertenecen al handler.
  */
-import type { BatchCloseScheduler } from "../../shared/batch-close-scheduler.js";
+import type { BatchCloseScheduler } from "../../shared/batch-close-scheduler.ts";
 import {
   BatchStateError,
   type BatchStateRepository,
   type FinalizeResult,
   type StatusCounts,
-} from "../../shared/batch-state-repository.js";
-import type { Logger } from "../../shared/logger.js";
-import type { VideoOutcome } from "../../shared/statuses.js";
+} from "../../shared/batch-state-repository.ts";
+import type { Logger } from "../../shared/logger.ts";
+import type { VideoOutcome } from "../../shared/statuses.ts";
 import {
   buildCompletionReport,
   formatCompletionMessage,
   type CompletionMessage,
   type CompletionReport,
-} from "./completion-report.js";
+} from "./completion-report.ts";
 
 const MILLISECONDS_PER_SECOND = 1000;
 

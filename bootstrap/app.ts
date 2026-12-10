@@ -8,7 +8,7 @@
  *     [-c cdkQualifier=hnb659fds] [-c existingOidcProviderArn=<ARN>]
  */
 import * as cdk from "aws-cdk-lib";
-import { GithubOidcStack } from "./github-oidc-stack.js";
+import { GithubOidcStack } from "./github-oidc-stack.ts";
 
 /** Misma región fija que el stack principal (Requirement 14.3). */
 const DEPLOYMENT_REGION = "us-east-1";

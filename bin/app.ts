@@ -8,10 +8,10 @@ import {
   resolveConfig,
   type RawConfig,
   type VideoSummarizerConfig,
-} from "../lib/config";
-import { ConfigValidationError } from "../src/shared/errors";
-import { applyNagSuppressions } from "../lib/nag-suppressions";
-import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack";
+} from "../lib/config.ts";
+import { ConfigValidationError } from "../src/shared/errors.ts";
+import { applyNagSuppressions } from "../lib/nag-suppressions.ts";
+import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack.ts";
 
 /** Región única y fija del despliegue (Requirement 14.3). */
 const DEPLOYMENT_REGION = "us-east-1";

@@ -1,14 +1,14 @@
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
-import { resolveConfig } from "../lib/config";
-import { BatchStateTable } from "../lib/constructs/batch-state-table";
-import { EncryptionKey } from "../lib/constructs/encryption-key";
-import { Lambdas } from "../lib/constructs/lambdas";
-import { Notifications } from "../lib/constructs/notifications";
-import { VideoStateMachine } from "../lib/constructs/state-machine";
-import { StorageBuckets } from "../lib/constructs/storage-buckets";
-import { WorkQueues } from "../lib/constructs/work-queues";
+import { resolveConfig } from "../lib/config.ts";
+import { BatchStateTable } from "../lib/constructs/batch-state-table.ts";
+import { EncryptionKey } from "../lib/constructs/encryption-key.ts";
+import { Lambdas } from "../lib/constructs/lambdas.ts";
+import { Notifications } from "../lib/constructs/notifications.ts";
+import { VideoStateMachine } from "../lib/constructs/state-machine.ts";
+import { StorageBuckets } from "../lib/constructs/storage-buckets.ts";
+import { WorkQueues } from "../lib/constructs/work-queues.ts";
 
 interface AslState {
   Type: string;

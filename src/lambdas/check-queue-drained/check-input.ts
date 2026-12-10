@@ -2,8 +2,8 @@
  * Contrato de entrada y salida de `CheckQueueDrained` (Componente 6 del diseño) y
  * validación de la entrada en el borde de la Lambda.
  */
-import { AppError } from "../../shared/errors.js";
-import type { PendingWork } from "./service.js";
+import { AppError } from "../../shared/errors.ts";
+import type { PendingWork } from "./service.ts";
 
 /** Entrada de verificación tras el resultado de un video. */
 export interface VideoResultCheckInput {

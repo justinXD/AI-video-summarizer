@@ -6,10 +6,10 @@
  * El cifrado con la CMK lo aplica la configuración por defecto del bucket.
  */
 import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
-import type { SummaryMetadata } from "./summary-formatter";
+import type { SummaryMetadata } from "./summary-formatter.ts";
 
 /** Metadatos del resumen, reexportados para los consumidores del escritor. */
-export type { SummaryMetadata } from "./summary-formatter";
+export type { SummaryMetadata } from "./summary-formatter.ts";
 
 /** Puerto de escritura del resumen final. */
 export interface SummaryWriter {
@@ -54,10 +54,12 @@ function assertValidDocument(markdown: string): void {
  * @throws Error del SDK de S3 si la escritura falla.
  */
 export class S3SummaryWriter implements SummaryWriter {
-  constructor(
-    private readonly s3: Pick<S3Client, "send">,
-    private readonly bucket: string,
-  ) {}
+  private readonly s3: Pick<S3Client, "send">;
+  private readonly bucket: string;
+  constructor(s3: Pick<S3Client, "send">, bucket: string) {
+    this.s3 = s3;
+    this.bucket = bucket;
+  }
 
   async writeIfAbsent(
     summaryKey: string,

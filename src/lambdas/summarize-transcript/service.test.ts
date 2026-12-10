@@ -1,21 +1,21 @@
-import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { type PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
 import {
   DeadlineExceededError,
   EmptyTranscriptError,
   InvalidMessageError,
   ModelResponseError,
-} from "../../shared/errors";
+} from "../../shared/errors.ts";
 import {
   VIDEO_WORK_MESSAGE_SCHEMA_VERSION,
   type VideoWorkMessage,
-} from "../../shared/video-work-message";
-import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client";
-import { summarizeTranscript, type SummarizeDeps, type SummarizeInput } from "./service";
-import { createDeadline, type SummarizerConfig } from "./summarizer";
-import type { TranscribeOutputJson } from "./transcript-parser";
-import type { TranscriptStore } from "./transcript-store";
-import { S3SummaryWriter } from "./summary-writer";
+} from "../../shared/video-work-message.ts";
+import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client.ts";
+import { summarizeTranscript, type SummarizeDeps, type SummarizeInput } from "./service.ts";
+import { createDeadline, type SummarizerConfig } from "./summarizer.ts";
+import type { TranscribeOutputJson } from "./transcript-parser.ts";
+import type { TranscriptStore } from "./transcript-store.ts";
+import { S3SummaryWriter } from "./summary-writer.ts";
 
 const video: VideoWorkMessage = {
   schemaVersion: VIDEO_WORK_MESSAGE_SCHEMA_VERSION,
@@ -84,7 +84,10 @@ class FakeLlm implements LlmClient {
 
 class FakeTranscripts implements TranscriptStore {
   readonly reads: string[] = [];
-  constructor(private readonly content: TranscribeOutputJson) {}
+  private readonly content: TranscribeOutputJson;
+  constructor(content: TranscribeOutputJson) {
+    this.content = content;
+  }
   async read(key: string): Promise<TranscribeOutputJson> {
     this.reads.push(key);
     return this.content;

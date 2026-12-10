@@ -5,15 +5,15 @@
  * Solo decide. No registra estado de lote, no envía mensajes y no escribe en ningún bucket;
  * eso es responsabilidad del handler (tarea 4.2), que usa los puertos de {@link ValidateAndEnqueuePorts}.
  */
-import { buildJobName, buildSummaryKey } from "../../shared/naming";
-import type { BatchCloseScheduler } from "../../shared/batch-close-scheduler";
-import type { BatchStateRepository } from "../../shared/batch-state-repository";
-import type { RejectReason } from "../../shared/statuses";
+import { buildJobName, buildSummaryKey } from "../../shared/naming.ts";
+import type { BatchCloseScheduler } from "../../shared/batch-close-scheduler.ts";
+import type { BatchStateRepository } from "../../shared/batch-state-repository.ts";
+import type { RejectReason } from "../../shared/statuses.ts";
 import {
   VIDEO_WORK_MESSAGE_SCHEMA_VERSION,
   type VideoWorkMessage,
-} from "../../shared/video-work-message";
-import { validateKeyAndSize, validateSignature } from "./validators";
+} from "../../shared/video-work-message.ts";
+import { validateKeyAndSize, validateSignature } from "./validators.ts";
 
 /** Motivos de rechazo de un video, reexportados para los consumidores del servicio. */
 export type { RejectReason };

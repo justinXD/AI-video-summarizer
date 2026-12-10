@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   BATCH_CLOSE_SCHEDULE_GROUP_NAME,
   BatchCloseScheduling,
-} from "../lib/constructs/batch-close-scheduling";
-import { CHECK_QUEUE_DRAINED_FUNCTION_NAME } from "../lib/constructs/lambdas";
+} from "../lib/constructs/batch-close-scheduling.ts";
+import { CHECK_QUEUE_DRAINED_FUNCTION_NAME } from "../lib/constructs/lambdas.ts";
 
 function synth(): Template {
   const stack = new Stack(new App(), "Test");

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { EmptyTranscriptError, InvalidTranscriptError } from "../../shared/errors";
+import { EmptyTranscriptError, InvalidTranscriptError } from "../../shared/errors.ts";
 import {
   MAX_WORDS_PER_SEGMENT,
   parseTranscript,
   type TranscribeItem,
   type TranscribeOutputJson,
-} from "./transcript-parser";
+} from "./transcript-parser.ts";
 
 const word = (content: string, start?: number): TranscribeItem => ({
   type: "pronunciation",

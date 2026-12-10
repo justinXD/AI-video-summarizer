@@ -21,22 +21,22 @@ import {
   getS3Client,
   getSchedulerClient,
   getSqsClient,
-} from "../../shared/aws-clients";
+} from "../../shared/aws-clients.ts";
 import {
   EventBridgeBatchCloseScheduler,
   type BatchCloseScheduler,
-} from "../../shared/batch-close-scheduler";
+} from "../../shared/batch-close-scheduler.ts";
 import {
   DynamoBatchStateRepository,
   type BatchStateRepository,
-} from "../../shared/batch-state-repository";
-import { toErrorName, createLogger, type Logger } from "../../shared/logger";
-import { createMetricsEmitter, type MetricsEmitter } from "../../shared/metrics";
-import { buildJobName } from "../../shared/naming";
-import type { RejectReason } from "../../shared/statuses";
-import type { VideoWorkMessage } from "../../shared/video-work-message";
-import { S3ObjectInspector, S3SummaryRepository, SqsWorkQueue } from "./adapters";
-import { validateObject, type SourceObject, type ValidateAndEnqueuePorts } from "./service";
+} from "../../shared/batch-state-repository.ts";
+import { toErrorName, createLogger, type Logger } from "../../shared/logger.ts";
+import { createMetricsEmitter, type MetricsEmitter } from "../../shared/metrics.ts";
+import { buildJobName } from "../../shared/naming.ts";
+import type { RejectReason } from "../../shared/statuses.ts";
+import type { VideoWorkMessage } from "../../shared/video-work-message.ts";
+import { S3ObjectInspector, S3SummaryRepository, SqsWorkQueue } from "./adapters.ts";
+import { validateObject, type SourceObject, type ValidateAndEnqueuePorts } from "./service.ts";
 
 const MILLISECONDS_PER_SECOND = 1000;
 const FIRST_CHECK_COUNT = 0;
@@ -64,9 +64,11 @@ export interface ProcessingSummary {
 
 /** Error lanzado al final cuando algún registro (o el cierre diferido) falló por causa transitoria. */
 export class TransientProcessingError extends Error {
+  readonly failedCount: number;
   /** @param failedCount Cantidad de registros que fallaron por causa transitoria. */
-  constructor(readonly failedCount: number) {
+  constructor(failedCount: number) {
     super(`${failedCount} operation(s) failed transiently`);
+    this.failedCount = failedCount;
     this.name = "TransientProcessingError";
   }
 }

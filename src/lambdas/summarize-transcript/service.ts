@@ -1,14 +1,17 @@
 /** Caso de uso de resumen: valida el mensaje, lee la transcripción, genera el resumen y lo escribe. */
 
-import { InvalidMessageError } from "../../shared/errors";
-import { validateVideoWorkMessage, type VideoWorkMessage } from "../../shared/video-work-message";
-import { estimateTokens } from "./chunker";
-import type { LlmClient } from "./llm-client";
-import { formatSummaryDocument, type SummaryMetadata } from "./summary-formatter";
-import type { SummaryWriter } from "./summary-writer";
-import { summarizeSegments, type Deadline, type SummarizerConfig } from "./summarizer";
-import { parseTranscript } from "./transcript-parser";
-import type { TranscriptStore } from "./transcript-store";
+import { InvalidMessageError } from "../../shared/errors.ts";
+import {
+  validateVideoWorkMessage,
+  type VideoWorkMessage,
+} from "../../shared/video-work-message.ts";
+import { estimateTokens } from "./chunker.ts";
+import type { LlmClient } from "./llm-client.ts";
+import { formatSummaryDocument, type SummaryMetadata } from "./summary-formatter.ts";
+import type { SummaryWriter } from "./summary-writer.ts";
+import { summarizeSegments, type Deadline, type SummarizerConfig } from "./summarizer.ts";
+import { parseTranscript } from "./transcript-parser.ts";
+import type { TranscriptStore } from "./transcript-store.ts";
 
 /** Entrada de la Lambda (la entrega la máquina de estados). */
 export interface SummarizeInput {

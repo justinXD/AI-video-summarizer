@@ -83,3 +83,6 @@ Thumbs.db
 !.vscode/extensions.json
 *.iml
 .kiro/settings/
+
+# Paquete de código de las Lambdas generado en la síntesis (fuentes .ts + shims index.mjs)
+.lambda-staging/

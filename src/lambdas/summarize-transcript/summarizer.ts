@@ -3,10 +3,10 @@
  * luego combina los resúmenes parciales en un único Markdown, respetando el plazo disponible.
  */
 
-import { DeadlineExceededError, ModelResponseError } from "../../shared/errors";
-import { chunkSegments, type TranscriptChunk } from "./chunker";
-import type { LlmClient, LlmRequest, LlmResponse, LlmUsage } from "./llm-client";
-import type { TranscriptSegment } from "./transcript-parser";
+import { DeadlineExceededError, ModelResponseError } from "../../shared/errors.ts";
+import { chunkSegments, type TranscriptChunk } from "./chunker.ts";
+import type { LlmClient, LlmRequest, LlmResponse, LlmUsage } from "./llm-client.ts";
+import type { TranscriptSegment } from "./transcript-parser.ts";
 
 /**
  * Resumidor map-reduce. Recibe el puerto `LlmClient` y un `Deadline` inyectados, de modo que

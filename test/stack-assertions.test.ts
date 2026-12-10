@@ -1,8 +1,8 @@
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { CONFIG_DEFAULTS, resolveConfig } from "../lib/config";
-import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack";
+import { CONFIG_DEFAULTS, resolveConfig } from "../lib/config.ts";
+import { STACK_NAME, VideoSummarizerStack } from "../lib/video-summarizer-stack.ts";
 
 /**
  * Template-level assertions on `VideoSummarizerStack`: encryption, public access, retention,

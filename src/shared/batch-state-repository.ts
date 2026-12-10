@@ -26,7 +26,7 @@ import {
   type BatchStatus,
   type VideoOutcome,
   type VideoStatus,
-} from "./statuses.js";
+} from "./statuses.ts";
 
 const SECONDS_PER_DAY = 86_400;
 const DEFAULT_TTL_DAYS = 30;

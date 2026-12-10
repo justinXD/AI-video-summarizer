@@ -6,7 +6,7 @@ import {
   validateKeyAndSize,
   validateSignature,
   validateSize,
-} from "./validators";
+} from "./validators.ts";
 
 const GIB = 1024 ** 3;
 const TWO_GIB = 2 * GIB;

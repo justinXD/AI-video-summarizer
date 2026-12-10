@@ -1,6 +1,6 @@
 /** Resolución y validación de la configuración desde el contexto de CDK. */
 
-import { ConfigValidationError } from "../src/shared/errors";
+import { ConfigValidationError } from "../src/shared/errors.ts";
 
 /**
  * Configuración tipada y validada del despliegue.

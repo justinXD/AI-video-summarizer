@@ -2,9 +2,9 @@ import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import { describe, expect, it } from "vitest";
-import { EncryptionKey } from "../lib/constructs/encryption-key";
-import { PIPE_INPUT_TEMPLATE, QueuePipe } from "../lib/constructs/queue-pipe";
-import { WorkQueues } from "../lib/constructs/work-queues";
+import { EncryptionKey } from "../lib/constructs/encryption-key.ts";
+import { PIPE_INPUT_TEMPLATE, QueuePipe } from "../lib/constructs/queue-pipe.ts";
+import { WorkQueues } from "../lib/constructs/work-queues.ts";
 
 function build(): Template {
   const stack = new cdk.Stack(new cdk.App(), "Test", {

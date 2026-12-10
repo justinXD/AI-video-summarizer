@@ -10,12 +10,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { StatusCounts } from "../../shared/batch-state-repository.js";
+import type { StatusCounts } from "../../shared/batch-state-repository.ts";
 import {
   buildCompletionReport,
   formatCompletionMessage,
   totalVideos,
-} from "./completion-report.js";
+} from "./completion-report.ts";
 
 const MIN_RUNS = 100;
 

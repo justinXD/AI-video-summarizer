@@ -4,15 +4,15 @@
  */
 
 import type { Context } from "aws-lambda";
-import { CONFIG_DEFAULTS } from "../../../lib/config";
-import { getBedrockRuntimeClient, getS3Client } from "../../shared/aws-clients";
-import { ConfigValidationError } from "../../shared/errors";
-import { createLogger, toErrorName } from "../../shared/logger";
-import { AnthropicMessagesClient } from "./anthropic-messages-client";
-import { summarizeTranscript, type SummarizeInput, type SummarizeOutput } from "./service";
-import { createDeadline, SUMMARIZER_DEFAULTS, type SummarizerConfig } from "./summarizer";
-import { S3SummaryWriter } from "./summary-writer";
-import { S3TranscriptStore } from "./transcript-store";
+import { CONFIG_DEFAULTS } from "../../../lib/config.ts";
+import { getBedrockRuntimeClient, getS3Client } from "../../shared/aws-clients.ts";
+import { ConfigValidationError } from "../../shared/errors.ts";
+import { createLogger, toErrorName } from "../../shared/logger.ts";
+import { AnthropicMessagesClient } from "./anthropic-messages-client.ts";
+import { summarizeTranscript, type SummarizeInput, type SummarizeOutput } from "./service.ts";
+import { createDeadline, SUMMARIZER_DEFAULTS, type SummarizerConfig } from "./summarizer.ts";
+import { S3SummaryWriter } from "./summary-writer.ts";
+import { S3TranscriptStore } from "./transcript-store.ts";
 
 const logger = createLogger("SummarizeTranscript");
 

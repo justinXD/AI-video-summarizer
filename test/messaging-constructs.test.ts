@@ -1,10 +1,10 @@
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { BatchStateTable } from "../lib/constructs/batch-state-table.js";
-import { EncryptionKey } from "../lib/constructs/encryption-key.js";
-import { Notifications } from "../lib/constructs/notifications.js";
-import { WorkQueues } from "../lib/constructs/work-queues.js";
+import { BatchStateTable } from "../lib/constructs/batch-state-table.ts";
+import { EncryptionKey } from "../lib/constructs/encryption-key.ts";
+import { Notifications } from "../lib/constructs/notifications.ts";
+import { WorkQueues } from "../lib/constructs/work-queues.ts";
 
 const SECRET_NAME = "video-summarizer/notification-email";
 const SECRET_KEY = "email";

@@ -12,8 +12,8 @@
  * - Los mensajes de error no incluyen prompts ni texto del modelo.
  */
 import { InvokeModelCommand, type BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
-import { ModelResponseError, ThrottledError } from "../../shared/errors";
-import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client";
+import { ModelResponseError, ThrottledError } from "../../shared/errors.ts";
+import type { LlmClient, LlmRequest, LlmResponse } from "./llm-client.ts";
 
 /** Versión de la Messages API requerida por Bedrock para modelos Anthropic. */
 export const ANTHROPIC_VERSION = "bedrock-2023-05-31";
@@ -69,15 +69,14 @@ export class AnthropicMessagesClient implements LlmClient {
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
 
+  private readonly client: Pick<BedrockRuntimeClient, "send">;
   /**
    * @param client Cliente de Bedrock Runtime (solo se usa `send`).
    * @param options Opciones de reintento.
    * @throws {RangeError} si `maxAttempts` no es un entero mayor o igual que 1.
    */
-  constructor(
-    private readonly client: Pick<BedrockRuntimeClient, "send">,
-    options: AnthropicMessagesOptions = {},
-  ) {
+  constructor(client: Pick<BedrockRuntimeClient, "send">, options: AnthropicMessagesOptions = {}) {
+    this.client = client;
     this.maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     this.baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS;
     this.maxDelayMs = options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;

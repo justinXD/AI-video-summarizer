@@ -2,8 +2,8 @@
  * Configuración de `CheckQueueDrained` a partir de variables de entorno.
  * Ninguna variable contiene secretos: son identificadores de recursos y límites.
  */
-import { ConfigValidationError } from "../../shared/errors.js";
-import { DEFAULT_QUIET_PERIOD_SECONDS } from "./service.js";
+import { ConfigValidationError } from "../../shared/errors.ts";
+import { DEFAULT_QUIET_PERIOD_SECONDS } from "./service.ts";
 
 /** Máximo de verificaciones diferidas por lote (Requirement 7.5). */
 export const DEFAULT_MAX_RECHECKS = 6;

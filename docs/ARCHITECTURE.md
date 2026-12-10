@@ -27,7 +27,7 @@ Documentos relacionados:
 
 - Un solo entorno y un solo stack (`VideoSummarizerStack`) en `us-east-1`, sin stages.
 - Estilo: serverless orientado a eventos con orquestación explícita (Step Functions). Dentro de cada Lambda hay capas: `handler` (composición y E/S), `service` (decisiones) y adaptadores de AWS detrás de puertos (interfaces) inyectados, de modo que la lógica se prueba sin AWS.
-- Tecnologías: AWS CDK (TypeScript), Lambdas Node.js 22 (arm64, bundling con esbuild), S3, SQS, EventBridge Pipes, Step Functions Standard, Transcribe, Bedrock (Messages API de Anthropic vía InvokeModel en bedrock-runtime), DynamoDB, SNS, EventBridge Scheduler, KMS, CloudWatch.
+- Tecnologías: AWS CDK (TypeScript), Lambdas `nodejs24.x` (arm64, TypeScript sin transpilar, ejecutado con el type stripping nativo de Node 24), S3, SQS, EventBridge Pipes, Step Functions Standard, Transcribe, Bedrock (Messages API de Anthropic vía InvokeModel en bedrock-runtime), DynamoDB, SNS, EventBridge Scheduler, KMS, CloudWatch.
 - Invocación del modelo: `AnthropicMessagesClient` (`src/lambdas/summarize-transcript/anthropic-messages-client.ts`) usa la Messages API de Anthropic con `InvokeModel` (sin streaming) en el endpoint `bedrock-runtime` y `anthropic_version: "bedrock-2023-05-31"`. Se eligió `bedrock-runtime` frente a `bedrock-mantle` porque mantiene IAM/SigV4 y la acción `bedrock:InvokeModel` (política mínima de `lib/bedrock-policy.ts` sin cambios), no requiere API keys ni secretos, y conserva el perfil de inferencia `us.` (bedrock-mantle usa IDs sin prefijo de región y la acción `bedrock-mantle:CreateInference`).
 - Un lote es el conjunto de videos subidos sin pausa mayor al período de reposo (600 s por defecto). Cada lote produce a lo sumo un correo de finalización.
 

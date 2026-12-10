@@ -76,10 +76,12 @@ function sanitizeNumbers(numbers: Readonly<Record<string, number>>): Record<stri
 
 /** Logger JSON de una línea por evento. */
 export class Logger {
-  constructor(
-    private readonly component: string,
-    private readonly sink: LogSink = (line) => process.stdout.write(`${line}\n`),
-  ) {}
+  private readonly component: string;
+  private readonly sink: LogSink;
+  constructor(component: string, sink: LogSink = (line) => process.stdout.write(`${line}\n`)) {
+    this.component = component;
+    this.sink = sink;
+  }
 
   /**
    * Escribe una línea INFO.

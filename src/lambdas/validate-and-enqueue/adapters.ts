@@ -4,8 +4,8 @@
  */
 import { GetObjectCommand, HeadObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { SendMessageCommand, type SQSClient } from "@aws-sdk/client-sqs";
-import type { VideoWorkMessage } from "../../shared/video-work-message";
-import type { ObjectInspector, SummaryRepository, WorkQueue } from "./service";
+import type { VideoWorkMessage } from "../../shared/video-work-message.ts";
+import type { ObjectInspector, SummaryRepository, WorkQueue } from "./service.ts";
 
 const HTTP_NOT_FOUND = 404;
 
@@ -17,7 +17,10 @@ function isNotFound(error: unknown): boolean {
 
 /** Lee los primeros bytes del objeto con `GetObject` y `Range`. */
 export class S3ObjectInspector implements ObjectInspector {
-  constructor(private readonly client: Pick<S3Client, "send">) {}
+  private readonly client: Pick<S3Client, "send">;
+  constructor(client: Pick<S3Client, "send">) {
+    this.client = client;
+  }
 
   /**
    * @param bytes Entero positivo.
@@ -37,10 +40,12 @@ export class S3ObjectInspector implements ObjectInspector {
 
 /** Consulta con `HeadObject` si existe el resumen en el bucket de destino. */
 export class S3SummaryRepository implements SummaryRepository {
-  constructor(
-    private readonly client: Pick<S3Client, "send">,
-    private readonly summariesBucket: string,
-  ) {}
+  private readonly client: Pick<S3Client, "send">;
+  private readonly summariesBucket: string;
+  constructor(client: Pick<S3Client, "send">, summariesBucket: string) {
+    this.client = client;
+    this.summariesBucket = summariesBucket;
+  }
 
   /** Solo un 404 significa "no existe"; cualquier otro error (p. ej. 403) se propaga. */
   async exists(summaryKey: string): Promise<boolean> {
@@ -58,10 +63,12 @@ export class S3SummaryRepository implements SummaryRepository {
 
 /** Publica el mensaje de trabajo en la cola SQS. */
 export class SqsWorkQueue implements WorkQueue {
-  constructor(
-    private readonly client: Pick<SQSClient, "send">,
-    private readonly queueUrl: string,
-  ) {}
+  private readonly client: Pick<SQSClient, "send">;
+  private readonly queueUrl: string;
+  constructor(client: Pick<SQSClient, "send">, queueUrl: string) {
+    this.client = client;
+    this.queueUrl = queueUrl;
+  }
 
   /**
    * Envía el mensaje de trabajo a la cola SQS.

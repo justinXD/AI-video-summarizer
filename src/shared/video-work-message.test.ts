@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isFinalVideoStatus } from "./statuses";
-import { validateVideoWorkMessage, type VideoWorkMessage } from "./video-work-message";
+import { isFinalVideoStatus } from "./statuses.ts";
+import { validateVideoWorkMessage, type VideoWorkMessage } from "./video-work-message.ts";
 
 const valid: VideoWorkMessage = {
   schemaVersion: 1,

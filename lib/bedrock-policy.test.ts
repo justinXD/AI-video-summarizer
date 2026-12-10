@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildBedrockInvokeStatements } from "./bedrock-policy";
-import { CONFIG_DEFAULTS, DEFAULT_MODEL_ID } from "./config";
+import { buildBedrockInvokeStatements } from "./bedrock-policy.ts";
+import { CONFIG_DEFAULTS, DEFAULT_MODEL_ID } from "./config.ts";
 
 const ACCOUNT = "123456789012";
 const PROFILE_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:inference-profile/${DEFAULT_MODEL_ID}`;

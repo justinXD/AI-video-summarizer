@@ -8,16 +8,16 @@ import {
   getSchedulerClient,
   getSnsClient,
   getSqsClient,
-} from "../../shared/aws-clients.js";
-import { EventBridgeBatchCloseScheduler } from "../../shared/batch-close-scheduler.js";
-import { DynamoBatchStateRepository } from "../../shared/batch-state-repository.js";
-import { createLogger, toErrorName, type Logger } from "../../shared/logger.js";
-import { createMetricsEmitter, type MetricsEmitter } from "../../shared/metrics.js";
-import { SnsCompletionNotifier, SqsQueueDepthReader } from "./aws-adapters.js";
-import { parseCheckInput, type CheckOutput } from "./check-input.js";
-import { loadConfig, type CheckQueueDrainedConfig } from "./config.js";
-import { checkQueueDrained, type CheckOrchestratorDeps } from "./orchestrator.js";
-import { CheckQueueDrainedService } from "./service.js";
+} from "../../shared/aws-clients.ts";
+import { EventBridgeBatchCloseScheduler } from "../../shared/batch-close-scheduler.ts";
+import { DynamoBatchStateRepository } from "../../shared/batch-state-repository.ts";
+import { createLogger, toErrorName, type Logger } from "../../shared/logger.ts";
+import { createMetricsEmitter, type MetricsEmitter } from "../../shared/metrics.ts";
+import { SnsCompletionNotifier, SqsQueueDepthReader } from "./aws-adapters.ts";
+import { parseCheckInput, type CheckOutput } from "./check-input.ts";
+import { loadConfig, type CheckQueueDrainedConfig } from "./config.ts";
+import { checkQueueDrained, type CheckOrchestratorDeps } from "./orchestrator.ts";
+import { CheckQueueDrainedService } from "./service.ts";
 
 const COMPONENT_NAME = "CheckQueueDrained";
 

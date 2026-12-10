@@ -3,14 +3,14 @@ import type {
   LlmClient,
   LlmRequest,
   LlmResponse,
-} from "../../src/lambdas/summarize-transcript/llm-client";
-import { CostTrackingLlmClient } from "./cost-tracking-llm-client";
+} from "../../src/lambdas/summarize-transcript/llm-client.ts";
+import { CostTrackingLlmClient } from "./cost-tracking-llm-client.ts";
 import {
   buildSummarizerConfig,
   parseTranscribeFile,
   runEvaluation,
   type EvaluationConfig,
-} from "./evaluation-adapter";
+} from "./evaluation-adapter.ts";
 
 const MAP_MODEL = { id: "map-model", pricing: { inputPerMillion: 1, outputPerMillion: 5 } };
 const REDUCE_MODEL = { id: "reduce-model", pricing: { inputPerMillion: 3, outputPerMillion: 15 } };

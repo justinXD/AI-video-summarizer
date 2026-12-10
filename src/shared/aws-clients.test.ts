@@ -7,7 +7,7 @@ import {
   getSchedulerClient,
   getSnsClient,
   getSqsClient,
-} from "./aws-clients.js";
+} from "./aws-clients.ts";
 
 describe("aws-clients", () => {
   afterEach(() => vi.unstubAllEnvs());

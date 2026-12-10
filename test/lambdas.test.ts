@@ -1,17 +1,24 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import * as path from "node:path";
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
-import { CONFIG_DEFAULTS, resolveConfig } from "../lib/config";
-import { BatchStateTable } from "../lib/constructs/batch-state-table";
-import { EncryptionKey } from "../lib/constructs/encryption-key";
-import { Lambdas } from "../lib/constructs/lambdas";
-import { Notifications } from "../lib/constructs/notifications";
-import { StorageBuckets } from "../lib/constructs/storage-buckets";
-import { WorkQueues } from "../lib/constructs/work-queues";
+import { CONFIG_DEFAULTS, resolveConfig } from "../lib/config.ts";
+import { BatchStateTable } from "../lib/constructs/batch-state-table.ts";
+import { EncryptionKey } from "../lib/constructs/encryption-key.ts";
+import { Lambdas } from "../lib/constructs/lambdas.ts";
+import { Notifications } from "../lib/constructs/notifications.ts";
+import { StorageBuckets } from "../lib/constructs/storage-buckets.ts";
+import { WorkQueues } from "../lib/constructs/work-queues.ts";
 
 const SCHEDULER_ROLE_ARN = "arn:aws:iam::123456789012:role/scheduler-role";
 
-function build(): Template {
+interface Built {
+  readonly template: Template;
+  readonly assemblyDir: string;
+}
+
+function build(): Built {
   const app = new cdk.App();
   const stack = new cdk.Stack(app, "Test", {
     env: { account: "123456789012", region: "us-east-1" },
@@ -39,11 +46,13 @@ function build(): Template {
       schedulerRoleArn: SCHEDULER_ROLE_ARN,
     },
   });
-  return Template.fromStack(stack);
+  return { template: Template.fromStack(stack), assemblyDir: app.synth().directory };
 }
 
+type LambdaResource = ReturnType<Template["findResources"]>[string];
+
 describe("Lambdas construct", () => {
-  const template = build();
+  const { template, assemblyDir } = build();
   const functions = Object.values(template.findResources("AWS::Lambda::Function")).filter(
     (fn) =>
       fn.Properties.Environment?.Variables?.WORK_QUEUE_URL !== undefined ||
@@ -52,11 +61,68 @@ describe("Lambdas construct", () => {
   const envOf = (variable: string) =>
     functions.find((fn) => variable in (fn.Properties.Environment?.Variables ?? {}))?.Properties;
 
-  it("crea tres funciones Node 22 con rol propio", () => {
+  const assetHashOf = (fn: LambdaResource): string =>
+    String(fn.Properties.Code.S3Key).replace(/\.zip$/, "");
+  const assetDirOf = (fn: LambdaResource): string =>
+    path.join(assemblyDir, `asset.${assetHashOf(fn)}`);
+
+  const listFiles = (dir: string, prefix = ""): string[] =>
+    readdirSync(path.join(dir, prefix), { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? listFiles(dir, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`],
+    );
+
+  it("crea tres funciones Node 24 arm64 con rol propio", () => {
     expect(functions).toHaveLength(3);
-    for (const fn of functions) expect(fn.Properties.Runtime).toBe("nodejs22.x");
+    for (const fn of functions) {
+      expect(fn.Properties.Runtime).toBe("nodejs24.x");
+      expect(fn.Properties.Architectures).toEqual(["arm64"]);
+    }
     const roles = new Set(functions.map((fn) => JSON.stringify(fn.Properties.Role)));
     expect(roles.size).toBe(3);
+  });
+
+  it("handlers apuntan al shim index de cada función", () => {
+    expect(functions.map((fn) => fn.Properties.Handler).sort()).toEqual([
+      "src/lambdas/check-queue-drained/index.handler",
+      "src/lambdas/summarize-transcript/index.handler",
+      "src/lambdas/validate-and-enqueue/index.handler",
+    ]);
+  });
+
+  it("las tres funciones comparten un único asset de directorio sin JS transpilado", () => {
+    const assetDirs = new Set(functions.map(assetDirOf));
+    expect(assetDirs.size).toBe(1);
+    const [assetDir] = [...assetDirs];
+    expect(existsSync(assetDir!)).toBe(true);
+    const files = listFiles(assetDir!);
+    expect(JSON.parse(readFileSync(path.join(assetDir!, "package.json"), "utf8"))).toEqual({
+      type: "module",
+    });
+    const scripts = files.filter((file) => /\.(m?js|cjs)$/.test(file)).sort();
+    expect(scripts).toEqual([
+      "src/lambdas/check-queue-drained/index.mjs",
+      "src/lambdas/summarize-transcript/index.mjs",
+      "src/lambdas/validate-and-enqueue/index.mjs",
+    ]);
+    for (const shim of scripts) {
+      expect(readFileSync(path.join(assetDir!, shim), "utf8")).toBe(
+        'export { handler } from "./handler.ts";\n',
+      );
+    }
+    expect(files).toContain("lib/config.ts");
+    expect(files).toContain("src/lambdas/summarize-transcript/handler.ts");
+    expect(files.filter((file) => file.endsWith(".test.ts"))).toEqual([]);
+    expect(files.some((file) => file.includes("node_modules") || file.includes("cdk.out"))).toBe(
+      false,
+    );
+  });
+
+  it("el hash del asset es estable entre síntesis", () => {
+    const again = Object.values(build().template.findResources("AWS::Lambda::Function"));
+    const hashesOf = (resources: typeof functions) => new Set(resources.map(assetHashOf));
+    expect(hashesOf(again.filter((fn) => fn.Properties.Handler?.startsWith("src/")))).toEqual(
+      hashesOf(functions),
+    );
   });
 
   it("SummarizeTranscript: timeout 900 s y variables exactas", () => {

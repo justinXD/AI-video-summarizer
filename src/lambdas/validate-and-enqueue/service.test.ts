@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildJobName, buildSummaryKey } from "../../shared/naming";
-import { validateVideoWorkMessage } from "../../shared/video-work-message";
+import { buildJobName, buildSummaryKey } from "../../shared/naming.ts";
+import { validateVideoWorkMessage } from "../../shared/video-work-message.ts";
 import {
   validateObject,
   type ObjectInspector,
   type SourceObject,
   type SummaryRepository,
-} from "./service";
+} from "./service.ts";
 
 const MP4_HEADER = Uint8Array.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, 0]);
 
