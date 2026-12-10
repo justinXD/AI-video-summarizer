@@ -218,7 +218,7 @@ Reintentos y límites:
 | `StartTranscription` | Nombre de job determinista (`sum-<hash>`). `Transcribe.ConflictException` continúa al sondeo. Sin `Settings`: sin etiquetas de hablante ni identificación de idioma. Idioma fijo (`es-US` por defecto). |
 | `GetTranscription` | 3 reintentos (10 s, tasa 2). Cuenta `pollAttempts`. |
 | `SummarizeTranscript` | Timeout 930 s. Errores de servicio Lambda: 6 intentos (30 s, tasa 1.5, máx. 300 s). `TooManyRequestsException`: 20 intentos. `ThrottledError` de Bedrock: 5 intentos. |
-| `RecordFailure` | `sqs:SendMessage` a `workDlq` con el mismo cuerpo del mensaje original (permite redrive nativo) y atributos `ErrorName`, `ErrorCause` (máx. 1 000 caracteres) y `ExecutionId`. 3 reintentos; si aun así falla, continúa a `CheckQueueDrained` para que el lote cuente la falla. |
+| `RecordFailure` | `sqs:SendMessage` a `workDlq` con el mismo cuerpo del mensaje original (permite mover el mensaje de vuelta con `start-message-move-task` y `--destination-arn`) y atributos `ErrorName`, `ErrorCause` (máx. 1 000 caracteres) y `ExecutionId`. 3 reintentos; si aun así falla, continúa a `CheckQueueDrained` para que el lote cuente la falla. |
 | `CheckQueueDrained` | Se ejecuta tras éxito y tras falla. 3 reintentos (10 s, tasa 2). Si falla definitivamente, no cambia el resultado del video. |
 | `WaitQuietPeriod` | Espera `recheckAfterSeconds` (600 s) e incrementa `recheckCount` (máximo `maxRechecks` = 6). |
 
@@ -350,7 +350,7 @@ Nombres derivados (`src/shared/naming.ts`): `jobName = sum-<sha256(bucket/key/et
 | 11 | Bucket `transcripts` aparte con expiración a 30 días | Privilegio mínimo y ciclo de vida propio; las transcripciones pueden contener información sensible. |
 | 12 | Retención: RETAIN en CMK, `source` y `summaries`; DESTROY en el resto | No perder videos ni resultados si se destruye el stack; la CMK debe sobrevivir a los buckets retenidos. Los datos intermedios no sobreviven al stack. |
 | 13 | Una sola CMK para todos los almacenes, sin editar su política con referencias a consumidores | Evita ciclos de dependencia: cada consumidor se concede acceso por su política de identidad. |
-| 14 | `RecordFailure` envía a `workDlq` el mismo cuerpo del mensaje original | Permite el redrive nativo de SQS hacia la cola de trabajo. |
+| 14 | `RecordFailure` envía a `workDlq` el mismo cuerpo del mensaje original | Permite mover los mensajes de vuelta con `start-message-move-task`. Como llegan por `SendMessage` y no por la redrive policy, el comando requiere `--destination-arn` (ver `docs/OPERATIONS.md`, sección 6.1). |
 | 15 | Un stack, un entorno, despliegue con GitHub Actions y OIDC | Sin credenciales de larga duración; rol con confianza limitada al entorno `deploy`. Ver `.github/workflows/` y `bootstrap/`. |
 | 16 | Puertos y adaptadores en las Lambdas | La lógica (`service`, `orchestrator`, `summarizer`) se prueba sin AWS; los handlers solo componen. |
 

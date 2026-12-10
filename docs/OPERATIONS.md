@@ -209,28 +209,57 @@ Antes de reprocesar, corregir la causa del fallo (audio corrupto, cuota, permiso
 
 Un mensaje llega a `workDlq` si el Pipe no pudo entregarlo (3 recepciones) o si la state machine terminó con fallo y `RecordFailure` lo publicó con `ErrorName` y `ErrorCause`.
 
-**Si el fallo fue de Transcribe, hay que borrar primero el job fallido.** El nombre del job es determinista (`sum-<32 hex>`, `src/shared/naming.ts`), y Transcribe no permite reutilizar el nombre de un job existente, ni siquiera fallido. La state machine captura `Transcribe.ConflictException` y sigue al sondeo. Por eso, si se reenvía el mensaje sin limpiar, el sondeo leería el estado `FAILED` y el mensaje volvería a `workDlq`.
+**El comando de redrive siempre necesita `--destination-arn`.** Los mensajes llegan a `workDlq` desde el estado `RecordFailure` de la state machine mediante `sqs:SendMessage`, no por la redrive policy de SQS. SQS no conoce la cola de origen de esos mensajes, así que `start-message-move-task` sin `--destination-arn` falla con `FailureReason: CouldNotDetermineMessageSource`.
 
-1. Leer el mensaje en la consola de SQS (*Send and receive messages*, *Poll for messages*) y anotar `video.jobName` (el cuerpo es el mensaje de trabajo; ver `docs/MESSAGES.md`). No registrar el contenido del mensaje en tickets ni logs compartidos.
-2. Borrar el job fallido:
+**El job de Transcribe solo se borra si está `FAILED`.** El nombre del job es determinista (`sum-<32 hex>`, `src/shared/naming.ts`) y Transcribe no permite reutilizar el nombre de un job existente. `StartTranscription` captura `Transcribe.ConflictException` y sigue al sondeo (`lib/constructs/state-machine.ts`), por lo que el resultado depende del estado del job existente:
+
+- `COMPLETED`: el sondeo lo lee y continúa a `SummarizeTranscript`, reutilizando el JSON de la transcripción. No se debe borrar: borrarlo obligaría a retranscribir y pagar de nuevo. Es el caso típico cuando el fallo ocurrió en el resumen (Bedrock, cuota, permisos).
+- `FAILED`: el sondeo lee `FAILED` y el mensaje vuelve a `workDlq`. Hay que borrar el job antes del redrive.
+
+Pasos:
+
+1. Leer el mensaje en la consola de SQS (*Send and receive messages*, *Poll for messages*) y anotar `video.jobName` (el cuerpo es el mensaje de trabajo; ver `docs/MESSAGES.md`) y el atributo `ErrorName`. No registrar el contenido del mensaje en tickets ni logs compartidos.
+2. Confirmar que el resumen no existe ya en el bucket `summaries` (sección 6.1.1). Si existe, no reprocesar.
+3. Consultar el estado del job y borrarlo solo si es `FAILED`:
 
    ```sh
+   aws transcribe get-transcription-job --region us-east-1 --transcription-job-name <jobName> \
+     --query 'TranscriptionJob.TranscriptionJobStatus'
    aws transcribe delete-transcription-job --region us-east-1 --transcription-job-name <jobName>
    ```
 
-3. Reenviar los mensajes de `workDlq` a `workQueue`:
+   Ejecutar el segundo comando únicamente si el primero devolvió `FAILED`.
+
+4. Reenviar los mensajes de `workDlq` a `workQueue`:
 
    ```sh
    aws sqs start-message-move-task --region us-east-1 \
      --source-arn <WORK_DLQ_ARN> --destination-arn <WORK_QUEUE_ARN>
    ```
 
-   El estado se consulta con `aws sqs list-message-move-tasks --source-arn <WORK_DLQ_ARN>`. También se puede usar *Start DLQ redrive* en la consola.
+5. Comprobar el estado del movimiento:
+
+   ```sh
+   aws sqs list-message-move-tasks --region us-east-1 --source-arn <WORK_DLQ_ARN>
+   ```
+
+   Revisar `Status`, `ApproximateNumberOfMessagesMoved` y, si falló, `FailureReason`. También se puede usar *Start DLQ redrive* en la consola. En un caso real, el reprocesamiento de 8 videos con transcripciones ya existentes tardó unos 2 a 3 minutos.
+
+#### 6.1.1 Confirmar si ya existe el resumen
+
+Antes de reprocesar, buscar en `summaries/` si el video ya tiene resumen. Cada resumen lleva el `jobName` en su front matter:
+
+```sh
+aws s3 ls s3://<SUMMARIES_BUCKET>/ --recursive --region us-east-1
+aws s3 cp s3://<SUMMARIES_BUCKET>/<key> - --region us-east-1 | head -n 8
+```
+
+Buscar la línea `jobName: "<jobName>"`. Si existe, el video ya se resumió y reprocesarlo repite el costo de Bedrock.
 
 Notas:
 
-- No borrar un job `COMPLETED` válido: el video se retranscribiría y se pagaría de nuevo.
-- Si el redrive mueve varios mensajes y solo uno requiere limpiar el job, borrar los jobs fallidos de todos ellos antes de iniciar el movimiento.
+- No borrar un job `COMPLETED`: el video se retranscribiría y se pagaría de nuevo.
+- Si el redrive mueve varios mensajes, borrar los jobs `FAILED` de todos ellos antes de iniciar el movimiento.
 - Un redrive después de cerrado el lote procesa el video normalmente y escribe el resumen en `summaries/`. El estado del video pasa de `FAILED` a `SUCCEEDED` (si el reintento tiene éxito), pero el lote sigue `CLOSED` y no se envía un segundo correo de finalización; el correo ya enviado conserva el conteo anterior. Un reintento que vuelve a fallar deja `FAILED` sin cambios. El resultado se verifica en el bucket `summaries` y en el ítem `VIDEO#<jobName>` (sección 7.1).
 - Si el lote sigue `OPEN` cuando el reintento tiene éxito, `FAILED` a `SUCCEEDED` se cuenta como éxito en el correo de cierre. `SUCCEEDED` es terminal: un resultado `FAILED` posterior no lo modifica.
 
@@ -297,7 +326,7 @@ aws dynamodb update-item --region us-east-1 --table-name <TABLE> \
 
 `errorName` solo se escribe porque este comando marca `FAILED`. Al reprocesar luego ese video desde la DLQ (sección 6.1), el sistema lo pasa a `SUCCEEDED` y elimina `errorName`.
 
-Antes, confirmar que el video realmente no está en `workQueue` ni en ejecución (cola, `workDlq` y ejecuciones de Step Functions); si lo está, marcarlo `FAILED` haría que el correo informe un fallo que luego se resuelve. Si el video se debe reprocesar, usar mejor el redrive (sección 6) o reinvocar `ValidateAndEnqueue`.
+Antes, confirmar que el video realmente no está en `workQueue` ni en ejecución (cola, `workDlq` y ejecuciones de Step Functions) y que no existe su resumen en `summaries/` (front matter `jobName`, sección 6.1.1); si lo está, marcarlo `FAILED` haría que el correo informe un fallo que luego se resuelve. Si el video se debe reprocesar, usar mejor el redrive (sección 6) o reinvocar `ValidateAndEnqueue`.
 
 ## 8. Revisión de regiones de destino del perfil `us.`
 
@@ -392,10 +421,10 @@ El Pipe (`lib/constructs/queue-pipe.ts`) usa `PIPE_INPUT_TEMPLATE = {"messageId"
 ### 9.9 Recuperación de fallos (opcional pero recomendado)
 
 - [ ] Forzar un fallo de Transcribe (archivo MP4 con audio corrupto) y confirmar que el mensaje llega a `workDlq` y suena la alarma.
-- [ ] Ejecutar el procedimiento de la sección 6.1 (borrar el job y hacer el redrive) y confirmar que la alarma vuelve a `OK`.
+- [ ] Ejecutar el procedimiento de la sección 6.1 (borrar el job solo si está `FAILED` y hacer el redrive con `--destination-arn`) y confirmar que la alarma vuelve a `OK`.
 
 ## Limitaciones conocidas
 
-- El borrado del job de Transcribe fallido antes del redrive es manual; la state machine no incluye un estado `DeleteTranscriptionJob`.
+- El borrado de un job de Transcribe `FAILED` antes del redrive es manual; la state machine no incluye un estado `DeleteTranscriptionJob`.
 - Los ítems de `batch-state` expiran por TTL a los 30 días; después de ese plazo no se pueden diagnosticar lotes antiguos.
 - La región es fija (`us-east-1`) y hay un solo stack, sin etapas.

@@ -47,7 +47,7 @@ Definido en `src/shared/video-work-message.ts`. Lo produce `ValidateAndEnqueue` 
 
 Notas:
 - `ValidateAndEnqueue` primero arma un `PendingVideoWorkMessage` (sin `batchId`) y agrega el lote al conocer el lote abierto.
-- Cola: visibility timeout de 120 s, retención de 4 días. Los mensajes que SQS no logra entregar terminan en `workDlq` por la política de redrive.
+- Cola: visibility timeout de 120 s, retención de 4 días. Los mensajes que SQS no logra entregar terminan en `workDlq` por la política de redrive de SQS.
 
 Ejemplo:
 
@@ -178,7 +178,7 @@ Lo programa `src/shared/batch-close-scheduler.ts` como schedule de una sola vez 
 
 Cuando un video falla (`TranscriptionFailed`, `TranscriptionTimeout` o un error de una tarea), el estado `RecordFailure` envía a `workDlq`:
 
-- **Cuerpo**: el `VideoWorkMessage` original serializado (`$string($video)`), de modo que un redrive lo reenvíe tal cual a la cola de trabajo.
+- **Cuerpo**: el `VideoWorkMessage` original serializado (`$string($video)`), de modo que un redrive lo reenvíe tal cual a la cola de trabajo. Como llega por `sqs:SendMessage` y no por la redrive policy, el movimiento requiere `--destination-arn <workQueue-arn>` (sin él falla con `CouldNotDetermineMessageSource`; ver `docs/OPERATIONS.md`, sección 6.1).
 - **Atributos de mensaje** (todos `String`):
 
 | Atributo | Valor |
