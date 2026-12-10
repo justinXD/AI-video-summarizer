@@ -59,7 +59,14 @@ function build(): Template {
       schedulerRoleArn: "arn:aws:iam::123456789012:role/scheduler-role",
     },
   });
-  new VideoStateMachine(stack, "Sfn", { config, encryptionKey: key, buckets, queues, lambdas });
+  new VideoStateMachine(stack, "Sfn", {
+    config,
+    encryptionKey: key,
+    buckets,
+    queues,
+    batchStateTable: table,
+    lambdas,
+  });
   return Template.fromStack(stack);
 }
 
@@ -133,9 +140,11 @@ describe("VideoStateMachine", () => {
     template.hasResourceProperties("AWS::Logs::LogGroup", { RetentionInDays: 30 });
   });
 
-  it("define los 12 estados del diseño más ninguno extra", () => {
+  it("define los 12 estados del diseño más MarkPending y MarkBatchActivity", () => {
     expect(Object.keys(asl.States).sort()).toEqual(
       [
+        "MarkPending",
+        "MarkBatchActivity",
         "StartTranscription",
         "WaitTranscription",
         "GetTranscription",
@@ -150,7 +159,99 @@ describe("VideoStateMachine", () => {
         "Failed",
       ].sort(),
     );
-    expect(asl.StartAt).toBe("StartTranscription");
+    expect(asl.StartAt).toBe("MarkPending");
+    expect(asl.States.MarkBatchActivity!.Next).toBe("StartTranscription");
+  });
+
+  describe("MarkPending y MarkBatchActivity", () => {
+    const transient = [
+      "DynamoDb.ProvisionedThroughputExceededException",
+      "DynamoDb.InternalServerErrorException",
+      "States.Timeout",
+    ];
+
+    it("MarkPending actualiza el video con claves y condición correctas", () => {
+      const state = asl.States.MarkPending!;
+      expect(state.Resource).toMatch(/:states:::aws-sdk:dynamodb:updateItem$/);
+      expect(state.Next).toBe("MarkBatchActivity");
+      expect(state.Arguments).toMatchObject({
+        Key: {
+          pk: { S: '{% "BATCH#" & $states.input.video.batchId %}' },
+          sk: { S: '{% "VIDEO#" & $states.input.video.jobName %}' },
+        },
+        UpdateExpression: "SET #status = :pending, updatedAt = :now REMOVE errorName",
+        ConditionExpression: "#status IN (:pending, :failed)",
+        ExpressionAttributeNames: { "#status": "status" },
+        ExpressionAttributeValues: {
+          ":pending": { S: "PENDING" },
+          ":failed": { S: "FAILED" },
+          ":now": { S: "{% $now() %}" },
+        },
+      });
+      expect(state.Output).toBe("{% $states.input %}");
+    });
+
+    it("MarkBatchActivity avanza lastActivityAt sin retroceder ni tocar el estado del lote", () => {
+      const state = asl.States.MarkBatchActivity!;
+      expect(state.Arguments).toMatchObject({
+        Key: {
+          pk: { S: '{% "BATCH#" & $states.input.video.batchId %}' },
+          sk: { S: "META" },
+        },
+        UpdateExpression: "SET lastActivityAt = :now",
+        ConditionExpression:
+          "attribute_exists(pk) AND (attribute_not_exists(lastActivityAt) OR lastActivityAt < :now)",
+      });
+      expect(JSON.stringify(state.Arguments)).not.toContain("#status");
+      expect(state.Output).toBe("{% $states.input %}");
+    });
+
+    it.each([
+      ["MarkPending", "MarkBatchActivity"],
+      ["MarkBatchActivity", "StartTranscription"],
+    ])(
+      "%s continúa ante ConditionalCheckFailedException y falla hacia RecordFailure",
+      (name, next) => {
+        const catches = asl.States[name]!.Catch!;
+        expect(catches[0]).toMatchObject({
+          ErrorEquals: ["DynamoDb.ConditionalCheckFailedException"],
+          Next: next,
+          Output: "{% $states.input %}",
+        });
+        expect(catches[1]).toMatchObject({ ErrorEquals: ["States.ALL"], Next: "RecordFailure" });
+        expect(catches).toHaveLength(2);
+      },
+    );
+
+    it.each(["MarkPending", "MarkBatchActivity"])("%s reintenta errores transitorios", (name) => {
+      const state = asl.States[name]!;
+      const retried = state.Retry!.flatMap((r) => r.ErrorEquals);
+      expect(retried).toEqual(expect.arrayContaining(transient));
+      expect(retried).not.toContain("DynamoDb.ConditionalCheckFailedException");
+      expect(state.Retry![0]).toMatchObject({ MaxAttempts: 5, BackoffRate: 2 });
+      expect(state.TimeoutSeconds).toBe(30);
+    });
+
+    it("el rol solo puede hacer dynamodb:UpdateItem sobre la tabla, sin índices ni comodines", () => {
+      const statements = Object.values(template.findResources("AWS::IAM::Policy")).flatMap(
+        (policy) =>
+          policy.Properties.PolicyDocument.Statement as {
+            Action: string | string[];
+            Resource: unknown;
+          }[],
+      );
+      const dynamo = statements.filter((s) =>
+        (Array.isArray(s.Action) ? s.Action : [s.Action]).some((a) => a.startsWith("dynamodb:")),
+      );
+      const sfnDynamo = dynamo.filter((s) => s.Action === "dynamodb:UpdateItem");
+      expect(sfnDynamo.length).toBeGreaterThan(0);
+      for (const statement of sfnDynamo) {
+        expect(statement.Resource).toEqual({
+          "Fn::GetAtt": [expect.stringMatching(/Table/), "Arn"],
+        });
+      }
+      expect(JSON.stringify(sfnDynamo)).not.toMatch(/\*|index/);
+    });
   });
 
   it("StartTranscription usa la integración SDK sin diarización ni identificación de idioma", () => {

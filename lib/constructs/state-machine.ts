@@ -1,6 +1,7 @@
 /** Máquina de estados que procesa cada video. */
 
 import { Duration, Stack } from "aws-cdk-lib";
+import type * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
 import type * as kms from "aws-cdk-lib/aws-kms";
 import * as logs from "aws-cdk-lib/aws-logs";
@@ -23,6 +24,25 @@ export const SUMMARIZE_TASK_TIMEOUT = Duration.seconds(930);
 export const STATE_MACHINE_TIMEOUT = Duration.hours(3);
 /** Maximum length of the `ErrorCause` message attribute sent to `workDlq`. */
 export const ERROR_CAUSE_MAX_LENGTH = 1000;
+
+/** Task timeout of the DynamoDB state-tracking calls (`MarkPending`, `MarkBatchActivity`). */
+export const STATE_UPDATE_TASK_TIMEOUT = Duration.seconds(30);
+/** Attempts (after the first call) for transient DynamoDB errors before taking the failure path. */
+export const STATE_UPDATE_MAX_RETRIES = 5;
+/**
+ * Error name of a failed condition in the `aws-sdk:dynamodb` integration. Prefix `DynamoDb`
+ * (mixed case) applies to SDK integrations; the optimized `dynamodb:*` integration uses
+ * `DynamoDB`. See https://docs.aws.amazon.com/step-functions/latest/dg/connect-ddb.html
+ */
+export const DDB_CONDITIONAL_CHECK_FAILED = "DynamoDb.ConditionalCheckFailedException";
+/** Transient DynamoDB errors worth retrying with backoff. */
+export const DDB_TRANSIENT_ERRORS = [
+  "DynamoDb.ProvisionedThroughputExceededException",
+  "DynamoDb.RequestLimitExceeded",
+  "DynamoDb.ThrottlingException",
+  "DynamoDb.InternalServerErrorException",
+  "States.Timeout",
+];
 
 /** Error names produced by the state machine itself (not by an AWS service). */
 export const TRANSCRIPTION_FAILED_ERROR = "TranscriptionFailed";
@@ -53,6 +73,8 @@ export interface VideoStateMachineProps {
   readonly encryptionKey: kms.IKey;
   readonly buckets: StorageBuckets;
   readonly queues: WorkQueues;
+  /** `batch-state` table; the role may only `UpdateItem` on it (no indexes, no wildcards). */
+  readonly batchStateTable: dynamodb.ITable;
   readonly lambdas: Pick<Lambdas, "summarizeTranscript" | "checkQueueDrained">;
 }
 
@@ -65,12 +87,22 @@ export interface VideoStateMachineProps {
  * `recheckAfterSeconds`, `queueUrl`), so no state needs `ResultPath` plumbing.
  *
  * ```
- * StartTranscription -> WaitTranscription -> GetTranscription -> CheckTranscriptionStatus
+ * MarkPending -> MarkBatchActivity -> StartTranscription -> WaitTranscription -> GetTranscription -> CheckTranscriptionStatus
  *   COMPLETED -> SummarizeTranscript -> CheckQueueDrained
  *   FAILED / attempts exhausted / task error -> RecordFailure -> CheckQueueDrained
  * CheckQueueDrained -> NeedsRecheck -> WaitQuietPeriod -> CheckQueueDrained (<= maxRechecks)
  *                                   -> IsFailed -> Failed | Succeeded
  * ```
+ *
+ * `MarkPending` and `MarkBatchActivity` (SDK integration with DynamoDB, no Lambda) run first on
+ * every execution. They put the video back in `PENDING` (`FAILED` -> `PENDING` when a video is
+ * redriven from `workDlq`, `PENDING` -> `PENDING` on the first run) and renew the batch's
+ * `lastActivityAt`. The Pipe deletes the SQS message when the execution starts, so without this
+ * the queue looks empty, the redriven videos are still `FAILED` (a final state) and the quiet
+ * period is already over, and `CheckQueueDrained` closes the batch early. A condition failure
+ * (video `SUCCEEDED`/`SKIPPED`/`REJECTED`, or the batch `lastActivityAt` already newer) is
+ * caught and the normal flow continues; transient errors are retried and, when exhausted, take
+ * `RecordFailure`. A `CLOSED` batch is never reopened: the batch `status` is not touched.
  *
  * Choices that go beyond the design, both to keep batch accounting consistent:
  * `RecordFailure` retries and, if it still fails, continues to `CheckQueueDrained`;
@@ -95,6 +127,8 @@ export class VideoStateMachine extends Construct {
 
     this.logGroup = new logs.LogGroup(this, "Logs", { retention: LOG_RETENTION });
 
+    const markPending = this.buildMarkPending(props);
+    const markBatchActivity = this.buildMarkBatchActivity(props);
     const startTranscription = this.buildStartTranscription(props);
     const waitTranscription = new sfn.Wait(this, "WaitTranscription", {
       queryLanguage: sfn.QueryLanguage.JSONATA,
@@ -124,6 +158,23 @@ export class VideoStateMachine extends Construct {
     const succeeded = new sfn.Succeed(this, "Succeeded", {
       queryLanguage: sfn.QueryLanguage.JSONATA,
     });
+
+    // Condition failures mean "nothing to change": continue with the unchanged input. Any other
+    // error (after the retries) records the failure so no video runs without a coherent record.
+    for (const [task, next] of [
+      [markPending, markBatchActivity],
+      [markBatchActivity, startTranscription],
+    ] as const) {
+      task.addCatch(next, {
+        errors: [DDB_CONDITIONAL_CHECK_FAILED],
+        outputs: jsonata("$states.input"),
+      });
+      task.addCatch(recordFailure, {
+        errors: [sfn.Errors.ALL],
+        assign: { ...this.initialVariables(props), ...FAILURE_FROM_CATCH },
+      });
+      task.next(next);
+    }
 
     // Start: ConflictException means the job already exists (retry or duplicate): keep polling.
     startTranscription.addCatch(waitTranscription, {
@@ -211,7 +262,7 @@ export class VideoStateMachine extends Construct {
     this.stateMachine = new sfn.StateMachine(this, "StateMachine", {
       stateMachineType: sfn.StateMachineType.STANDARD,
       queryLanguage: sfn.QueryLanguage.JSONATA,
-      definitionBody: sfn.DefinitionBody.fromChainable(startTranscription),
+      definitionBody: sfn.DefinitionBody.fromChainable(markPending),
       timeout: STATE_MACHINE_TIMEOUT,
       logs: {
         destination: this.logGroup,
@@ -233,6 +284,77 @@ export class VideoStateMachine extends Construct {
       errorName: "",
       errorCause: "",
     };
+  }
+
+  /**
+   * `MarkPending`: video item `FAILED`/`PENDING` -> `PENDING` (and `REMOVE errorName`).
+   * Any other status fails the condition and is left untouched.
+   */
+  private buildMarkPending(props: VideoStateMachineProps): tasks.CallAwsService {
+    const task = tasks.CallAwsService.jsonata(this, "MarkPending", {
+      service: "dynamodb",
+      action: "updateItem",
+      iamAction: "dynamodb:UpdateItem",
+      iamResources: [props.batchStateTable.tableArn],
+      taskTimeout: sfn.Timeout.duration(STATE_UPDATE_TASK_TIMEOUT),
+      parameters: {
+        TableName: props.batchStateTable.tableName,
+        Key: {
+          pk: { S: jsonata('"BATCH#" & $states.input.video.batchId') },
+          sk: { S: jsonata('"VIDEO#" & $states.input.video.jobName') },
+        },
+        UpdateExpression: "SET #status = :pending, updatedAt = :now REMOVE errorName",
+        ConditionExpression: "#status IN (:pending, :failed)",
+        ExpressionAttributeNames: { "#status": "status" },
+        ExpressionAttributeValues: {
+          ":pending": { S: "PENDING" },
+          ":failed": { S: "FAILED" },
+          ":now": { S: jsonata("$now()") },
+        },
+      },
+      outputs: jsonata("$states.input"),
+    });
+    this.addTransientRetry(task);
+    return task;
+  }
+
+  /**
+   * `MarkBatchActivity`: advances `lastActivityAt` of the batch META item, never backwards
+   * (same rule as `touchActivity`). The batch `status` is not touched, so `CLOSED` stays closed.
+   */
+  private buildMarkBatchActivity(props: VideoStateMachineProps): tasks.CallAwsService {
+    const task = tasks.CallAwsService.jsonata(this, "MarkBatchActivity", {
+      service: "dynamodb",
+      action: "updateItem",
+      iamAction: "dynamodb:UpdateItem",
+      iamResources: [props.batchStateTable.tableArn],
+      taskTimeout: sfn.Timeout.duration(STATE_UPDATE_TASK_TIMEOUT),
+      parameters: {
+        TableName: props.batchStateTable.tableName,
+        Key: {
+          pk: { S: jsonata('"BATCH#" & $states.input.video.batchId') },
+          sk: { S: "META" },
+        },
+        UpdateExpression: "SET lastActivityAt = :now",
+        ConditionExpression:
+          "attribute_exists(pk) AND (attribute_not_exists(lastActivityAt) OR lastActivityAt < :now)",
+        ExpressionAttributeValues: { ":now": { S: jsonata("$now()") } },
+      },
+      outputs: jsonata("$states.input"),
+    });
+    this.addTransientRetry(task);
+    return task;
+  }
+
+  private addTransientRetry(task: tasks.CallAwsService): void {
+    task.addRetry({
+      errors: DDB_TRANSIENT_ERRORS,
+      interval: Duration.seconds(2),
+      maxAttempts: STATE_UPDATE_MAX_RETRIES,
+      backoffRate: 2,
+      maxDelay: Duration.seconds(30),
+      jitterStrategy: sfn.JitterType.FULL,
+    });
   }
 
   private buildStartTranscription(props: VideoStateMachineProps): tasks.CallAwsService {

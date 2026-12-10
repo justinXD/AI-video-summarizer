@@ -110,6 +110,7 @@ export class VideoSummarizerStack extends Stack {
       encryptionKey: key,
       buckets: this.buckets,
       queues,
+      batchStateTable: batchState.table,
       lambdas: this.lambdas,
     });
 

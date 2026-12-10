@@ -245,6 +245,8 @@ Pasos:
 
    Revisar `Status`, `ApproximateNumberOfMessagesMoved` y, si falló, `FailureReason`. También se puede usar *Start DLQ redrive* en la consola. En un caso real, el reprocesamiento de 8 videos con transcripciones ya existentes tardó unos 2 a 3 minutos.
 
+**Cierre del lote durante un reproceso.** Cada ejecución de la state machine, al arrancar, devuelve el video a `PENDING` (`MarkPending`) y renueva `lastActivityAt` del lote (`MarkBatchActivity`). Por eso el reproceso desde la DLQ ya no cierra el lote antes de tiempo: mientras haya videos `PENDING` el lote no cierra, y solo lo hace tras el reposo posterior al último resultado. Ya no hace falta cambiar estados a mano para evitar un cierre prematuro. La excepción son los lotes ya `CLOSED`: el video pasa `PENDING` y luego `SUCCEEDED` o `FAILED`, pero el lote no se reabre y no se envía otro correo. Un video `SUCCEEDED`, `SKIPPED` o `REJECTED` no vuelve a `PENDING`. Antecedente: un reproceso de 8 videos cerró el lote con el primer resultado (4 procesados, 7 fallidos) aunque al final los 11 quedaron `SUCCEEDED`; ver `docs/ARCHITECTURE.md`, sección 4.
+
 #### 6.1.1 Confirmar si ya existe el resumen
 
 Antes de reprocesar, buscar en `summaries/` si el video ya tiene resumen. Cada resumen lleva el `jobName` en su front matter:
@@ -313,7 +315,7 @@ Reglas de la entrada (`check-input.ts`): `batchId` coincide con `^[A-Za-z0-9_.-]
 
 ### 7.3 Un video `PENDING` que no se resolverá
 
-Si un video quedó `PENDING` y su procesamiento no ocurrirá (por ejemplo, el mensaje nunca llegó a `workQueue`), el lote no cerrará. Marcarlo de forma condicional con el mismo cambio que hace el sistema (`PENDING` a `FAILED`), y luego invocar `BATCH_CHECK` (7.2):
+Sigue siendo válido para videos `PENDING` huérfanos en un lote `OPEN` (por ejemplo, una ejecución abortada o con timeout tras `MarkPending`). Si un video quedó `PENDING` y su procesamiento no ocurrirá (por ejemplo, el mensaje nunca llegó a `workQueue`), el lote no cerrará. Marcarlo de forma condicional con el mismo cambio que hace el sistema (`PENDING` a `FAILED`), y luego invocar `BATCH_CHECK` (7.2):
 
 ```sh
 aws dynamodb update-item --region us-east-1 --table-name <TABLE> \

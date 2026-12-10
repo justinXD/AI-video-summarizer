@@ -187,7 +187,11 @@ Definida en `lib/constructs/state-machine.ts`: Standard, JSONata, `TimeoutSecond
 
 ```mermaid
 stateDiagram-v2
-    [*] --> StartTranscription
+    [*] --> MarkPending
+    MarkPending --> MarkBatchActivity: OK o ConditionalCheckFailed
+    MarkPending --> RecordFailure: error tras reintentos
+    MarkBatchActivity --> StartTranscription: OK o ConditionalCheckFailed
+    MarkBatchActivity --> RecordFailure: error tras reintentos
     StartTranscription --> WaitTranscription: OK o ConflictException
     StartTranscription --> RecordFailure: otro error
     WaitTranscription --> GetTranscription: 60 s
@@ -215,12 +219,23 @@ Reintentos y límites:
 
 | Estado | Comportamiento |
 |---|---|
+| `MarkPending` | `dynamodb:UpdateItem` (integración SDK, sin Lambda) sobre `BATCH#<batchId>` / `VIDEO#<jobName>`: `SET #status = :pending, updatedAt = :now REMOVE errorName`, condición `#status IN (:pending, :failed)`. `FAILED` a `PENDING` en un reproceso y `PENDING` a `PENDING` en la primera corrida. Un video `SUCCEEDED`, `SKIPPED` o `REJECTED` no cambia: `DynamoDb.ConditionalCheckFailedException` se captura y el flujo continúa (si es `SUCCEEDED`, `SummarizeTranscript` devuelve `alreadyExisted` y `finalizeVideo` ignora el resultado). La entrada pasa sin cambios (`outputs: $states.input`). |
+| `MarkBatchActivity` | `UpdateItem` de `BATCH#<batchId>` / `META`: `SET lastActivityAt = :now` con `attribute_exists(pk) AND (attribute_not_exists(lastActivityAt) OR lastActivityAt < :now)` (nunca retrocede, igual que `touchActivity`; `:now` es `$now()`, ISO-8601 UTC con milisegundos como `toISOString`). No toca `status`: un lote `CLOSED` no se reabre. Captura `ConditionalCheckFailedException` y continúa. |
 | `StartTranscription` | Nombre de job determinista (`sum-<hash>`). `Transcribe.ConflictException` continúa al sondeo. Sin `Settings`: sin etiquetas de hablante ni identificación de idioma. Idioma fijo (`es-US` por defecto). |
+| Reintentos de `MarkPending` y `MarkBatchActivity` | Timeout 30 s. `DynamoDb.ProvisionedThroughputExceededException`, `DynamoDb.RequestLimitExceeded`, `DynamoDb.ThrottlingException`, `DynamoDb.InternalServerErrorException` y `States.Timeout`: 5 reintentos (2 s, tasa 2, máx. 30 s, jitter completo). Si se agotan (o hay otro error) la ejecución va a `RecordFailure`, para no procesar un video sin registro coherente. Prefijo `DynamoDb` (mixto) en la integración SDK; la integración optimizada usaría `DynamoDB`. |
 | `GetTranscription` | 3 reintentos (10 s, tasa 2). Cuenta `pollAttempts`. |
 | `SummarizeTranscript` | Timeout 930 s. Errores de servicio Lambda: 6 intentos (30 s, tasa 1.5, máx. 300 s). `TooManyRequestsException`: 20 intentos. `ThrottledError` de Bedrock: 5 intentos. |
 | `RecordFailure` | `sqs:SendMessage` a `workDlq` con el mismo cuerpo del mensaje original (permite mover el mensaje de vuelta con `start-message-move-task` y `--destination-arn`) y atributos `ErrorName`, `ErrorCause` (máx. 1 000 caracteres) y `ExecutionId`. 3 reintentos; si aun así falla, continúa a `CheckQueueDrained` para que el lote cuente la falla. |
 | `CheckQueueDrained` | Se ejecuta tras éxito y tras falla. 3 reintentos (10 s, tasa 2). Si falla definitivamente, no cambia el resultado del video. |
 | `WaitQuietPeriod` | Espera `recheckAfterSeconds` (600 s) e incrementa `recheckCount` (máximo `maxRechecks` = 6). |
+
+Permisos del rol de la state machine para estos estados: `dynamodb:UpdateItem` solo sobre el ARN de la tabla `batch-state` (sin índices ni comodines) y `kms:Decrypt` / `kms:GenerateDataKey` sobre la CMK con la que está cifrada la tabla (ya concedidos para S3 y SQS).
+
+### Por qué cada ejecución marca `PENDING`
+
+Incidente real: al reprocesar 8 videos `FAILED` desde `workDlq`, el lote se cerró y envió el correo con el primer resultado (4 procesados, 7 fallidos) aunque al final los 11 terminaron en `SUCCEEDED`. Causa: el Pipe usa `FIRE_AND_FORGET` y borra el mensaje de SQS al iniciar la ejecución, así que la cola aparecía vacía; los videos reprocesados seguían `FAILED` (estado final), no `PENDING`; y `lastActivityAt` tenía una hora, por lo que el reposo ya se cumplía. `CheckQueueDrained` cerró correctamente según su regla, pero con datos de estado incorrectos. Ahora, al iniciar, cada ejecución devuelve el video a `PENDING` y renueva `lastActivityAt`, de modo que `videosPending > 0` bloquea el cierre hasta que `CheckQueueDrained` registre el resultado.
+
+Lote ya `CLOSED`: si se reprocesa un video de un lote cerrado, el video pasa a `PENDING` y luego a `SUCCEEDED` o `FAILED`, pero el lote no se reabre y no se envía un segundo correo (`alreadyClosed` hace que `checkAndClose` no cierre ni publique; `MarkBatchActivity` no cambia `status`). Esto no deja `PENDING` huérfanos que bloqueen un lote actual: `countPending`/`countByStatus` consulta solo `pk = BATCH#<batchId>`, y un reproceso siempre usa el `batchId` del mensaje original, por lo que no afecta al lote abierto. Un `PENDING` huérfano dentro de un lote cerrado (por ejemplo, una ejecución abortada) solo se refleja en el ítem del video; la sección 7.3 de [OPERATIONS.md](./OPERATIONS.md) sigue siendo válida para los `PENDING` que bloquean un lote `OPEN`.
 
 Cuando una ejecución termina en `Failed`, el mensaje ya está en `workDlq`. La ejecución falla a propósito para que sea visible en Step Functions.
 
@@ -228,6 +243,7 @@ Cuando una ejecución termina en `Failed`, el mensaje ya está en `workDlq`. La 
 
 `CheckQueueDrained` (`orchestrator.ts` y `service.ts`) es la única ruta de cierre.
 
+0. Antes de transcribir, `MarkPending` y `MarkBatchActivity` devuelven el video a `PENDING` y renuevan `lastActivityAt` (sección 4).
 1. En modo `VIDEO_RESULT` actualiza el ítem del video con escritura condicional (idempotente): `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED` (reintento desde la DLQ). Si el lote ya está `CLOSED`, solo cambia el estado del video: el lote no se reabre y no se envía otro correo.
 2. Lee con consistencia fuerte los metadatos del lote, los conteos por estado y los contadores de la cola.
 3. El lote está terminado si `videosPending = 0`, la cola no tiene mensajes visibles, en vuelo ni demorados, y `now - lastActivityAt >= quietPeriodSeconds`.
@@ -288,7 +304,7 @@ erDiagram
     }
 ```
 
-Transiciones de estado de un video (por `CheckQueueDrained`): `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED` cuando un reintento desde la DLQ tiene éxito. `SUCCEEDED` es terminal. Un `FAILED` a `SUCCEEDED` en un lote `OPEN` se cuenta como éxito en el correo; en un lote `CLOSED` solo actualiza el video, sin reabrir el lote ni reenviar correo. `SKIPPED` y `REJECTED` se escriben ya como finales (por `ValidateAndEnqueue`). Transiciones del lote: `OPEN` a `CLOSED` y, solo si falla la notificación, `CLOSED` a `OPEN`.
+Transiciones de estado de un video: `MarkPending` (state machine, al iniciar cada ejecución) hace `FAILED` a `PENDING` y `PENDING` a `PENDING`; después, por `CheckQueueDrained`: `PENDING` a `SUCCEEDED` o `FAILED`, y `FAILED` a `SUCCEEDED` cuando un reintento desde la DLQ tiene éxito. `SUCCEEDED` es terminal. Un `FAILED` a `SUCCEEDED` en un lote `OPEN` se cuenta como éxito en el correo; en un lote `CLOSED` solo actualiza el video, sin reabrir el lote ni reenviar correo. `SKIPPED` y `REJECTED` se escriben ya como finales (por `ValidateAndEnqueue`). Transiciones del lote: `OPEN` a `CLOSED` y, solo si falla la notificación, `CLOSED` a `OPEN`.
 
 ### Artefactos en S3 y mensajes
 

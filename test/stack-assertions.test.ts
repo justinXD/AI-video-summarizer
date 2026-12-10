@@ -178,6 +178,33 @@ describe("IAM least privilege (Requirements 11.3, 11.4, 19.4)", () => {
     expect(JSON.stringify(bedrock)).toContain("bedrock:InferenceProfileArn");
   });
 
+  it("never grants a dynamodb action with a wildcard action, resource or index", () => {
+    const dynamo = allStatements().filter((statement) =>
+      actionsOf(statement).some((action) => action.startsWith("dynamodb:")),
+    );
+    expect(dynamo.length).toBeGreaterThan(0);
+    for (const statement of dynamo) {
+      expect(actionsOf(statement).some((action) => action.includes("*"))).toBe(false);
+      expect(JSON.stringify(statement.Resource)).not.toMatch(/\*|\/index\//);
+    }
+  });
+
+  it("limits the state machine role to dynamodb:UpdateItem on the state table plus the CMK", () => {
+    const [policy] = Object.values(template.findResources("AWS::IAM::Policy")).filter((resource) =>
+      JSON.stringify(resource.Properties.PolicyDocument).includes("transcribe:StartTranscription"),
+    );
+    const statements = asArray<Statement>(policy.Properties.PolicyDocument.Statement);
+    const dynamo = statements.filter((statement) =>
+      actionsOf(statement).some((action) => action.startsWith("dynamodb:")),
+    );
+    expect(dynamo.flatMap(actionsOf)).toEqual(["dynamodb:UpdateItem"]);
+    expect(dynamo[0].Resource).toEqual({
+      "Fn::GetAtt": [expect.stringMatching(/BatchStateTable/), "Arn"],
+    });
+    const kmsActions = statements.flatMap(actionsOf).filter((action) => action.startsWith("kms:"));
+    expect(kmsActions).toEqual(expect.arrayContaining(["kms:Decrypt", "kms:GenerateDataKey"]));
+  });
+
   it("never allows InvokeModelWithResponseStream", () => {
     expect(JSON.stringify(template.toJSON())).not.toContain("InvokeModelWithResponseStream");
   });

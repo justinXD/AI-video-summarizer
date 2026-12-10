@@ -78,6 +78,8 @@ El Pipe (`lib/constructs/queue-pipe.ts`) transforma el mensaje SQS con `PIPE_INP
 | `messageId` | Identificador del mensaje SQS. |
 | `video` | El `VideoWorkMessage` completo, como objeto JSON (no como string). |
 
+Como el Pipe borra el mensaje de la cola al iniciar la ejecución, el primer estado (`MarkPending`) usa `video.batchId` y `video.jobName` de esta entrada para devolver el video a `PENDING` en `batch-state` y renovar la actividad del lote (ver `docs/ARCHITECTURE.md`, sección 4). El contrato del mensaje no cambia.
+
 ```json
 {
   "messageId": "6f1c2a4e-8d3b-4a57-9c0e-1b2d3e4f5a6b",
